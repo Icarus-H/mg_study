@@ -46,14 +46,15 @@ export class ApiError extends Error {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT'
-  actorId?: number | null
+  sessionToken?: string | null
   body?: unknown
   signal?: AbortSignal
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (options.actorId != null) headers['X-User-Id'] = String(options.actorId)
+  const sessionToken = options.sessionToken?.trim()
+  if (sessionToken) headers['X-Session-Token'] = sessionToken
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
@@ -87,15 +88,15 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 export const api = {
   workspace: () => request<WorkspaceSetup>('/m5-08/workspace'),
   registry: () => request<RegistryResponse>('/m5-08/metrics'),
-  dashboards: (actorId: number, signal?: AbortSignal) =>
-    request<DashboardList>('/m5-08/dashboards?page=1&page_size=100', { actorId, signal }),
-  dashboardData: (actorId: number, dashboardId: number, reportDate: string, signal?: AbortSignal) =>
+  dashboards: (sessionToken: string, signal?: AbortSignal) =>
+    request<DashboardList>('/m5-08/dashboards?page=1&page_size=100', { sessionToken, signal }),
+  dashboardData: (sessionToken: string, dashboardId: number, reportDate: string, signal?: AbortSignal) =>
     request<DashboardEvaluation>(
       `/m5-08/dashboards/${dashboardId}/data?report_date=${encodeURIComponent(reportDate)}`,
-      { actorId, signal },
+      { sessionToken, signal },
     ),
   metricSeriesPoint: (
-    actorId: number,
+    sessionToken: string,
     reportType: string,
     reportDate: string,
     metricKey: string,
@@ -103,18 +104,18 @@ export const api = {
   ) =>
     request<MetricEvaluation>(
       `/m5-08/metrics/evaluate?report_type=${encodeURIComponent(reportType)}&report_date=${encodeURIComponent(reportDate)}&metric_keys=${encodeURIComponent(metricKey)}`,
-      { actorId, signal },
+      { sessionToken, signal },
     ),
-  previewDashboard: (actorId: number, config: DashboardConfig) =>
-    request<PreviewResult>('/m5-08/dashboards/preview', { method: 'POST', actorId, body: dashboardPayload(config) }),
-  createDashboard: (actorId: number, config: DashboardConfig) =>
-    request<DashboardRow>('/m5-08/dashboards', { method: 'POST', actorId, body: dashboardPayload(config) }),
-  updateDashboard: (actorId: number, dashboardId: number, config: DashboardConfig) =>
-    request<DashboardRow>(`/m5-08/dashboards/${dashboardId}`, { method: 'PUT', actorId, body: dashboardPayload(config) }),
-  summarizeDashboard: (actorId: number, dashboardId: number, reportDate: string) =>
+  previewDashboard: (sessionToken: string, config: DashboardConfig) =>
+    request<PreviewResult>('/m5-08/dashboards/preview', { method: 'POST', sessionToken, body: dashboardPayload(config) }),
+  createDashboard: (sessionToken: string, config: DashboardConfig) =>
+    request<DashboardRow>('/m5-08/dashboards', { method: 'POST', sessionToken, body: dashboardPayload(config) }),
+  updateDashboard: (sessionToken: string, dashboardId: number, config: DashboardConfig) =>
+    request<DashboardRow>(`/m5-08/dashboards/${dashboardId}`, { method: 'PUT', sessionToken, body: dashboardPayload(config) }),
+  summarizeDashboard: (sessionToken: string, dashboardId: number, reportDate: string) =>
     request<SummaryResponse>(`/m5-08/dashboards/${dashboardId}/summary`, {
       method: 'POST',
-      actorId,
+      sessionToken,
       body: { report_date: reportDate },
     }),
 }

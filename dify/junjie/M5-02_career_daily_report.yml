@@ -1,0 +1,313 @@
+app:
+  description: 员工日报汇总（日）：读 Python 传的 sql_stats 和当日日报，AI 提炼进展/风险，只做文字归纳，数字不自己算。
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  mode: workflow
+  name: M5-02 员工日报汇总（日）
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/deepseek:0.0.29@8aff4576395a45520e0637a2c46226c742e188a56ff3b85045357fbe551277d0
+    version: null
+kind: app
+site:
+  chat_color_theme: null
+  chat_color_theme_inverted: false
+  copyright: null
+  custom_disclaimer: ''
+  default_language: zh-Hans
+  description: null
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  input_placeholder: null
+  privacy_policy: null
+  show_workflow_steps: true
+  title: M5-02 员工日报汇总（日）
+  use_icon_as_answer_icon: false
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload: {}
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: start
+        targetType: code
+      id: 1797599302501--1797599359966-target
+      source: '1797599302501'
+      sourceHandle: source
+      target: '1797599359966'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: code
+        targetType: llm
+      id: 1797599359966--1797599406299-target
+      source: '1797599359966'
+      sourceHandle: source
+      target: '1797599406299'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: llm
+        targetType: code
+      id: 1797599406299-source-1797647106793-target
+      source: '1797599406299'
+      sourceHandle: source
+      target: '1797647106793'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: code
+        targetType: end
+      id: 1797647106793-source-1797599562900-target
+      source: '1797647106793'
+      sourceHandle: source
+      target: '1797599562900'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        selected: false
+        title: 用户输入
+        type: start
+        variables:
+        - default: ''
+          hint: ''
+          label: 统计日期范围
+          options: []
+          placeholder: ''
+          required: true
+          type: text-input
+          variable: date_range
+        - default: ''
+          hint: ''
+          label: sql_stats
+          options: []
+          placeholder: ''
+          required: true
+          type: paragraph
+          variable: sql_stats
+        - default: ''
+          hint: ''
+          label: reports_json
+          options: []
+          placeholder: ''
+          required: true
+          type: paragraph
+          variable: reports_json
+        - default: ''
+          hint: ''
+          label: unsubmitted_count
+          options: []
+          placeholder: ''
+          required: true
+          type: text-input
+          variable: unsubmitted_count
+      height: 186
+      id: '1797599302501'
+      position:
+        x: 80
+        y: 282
+      positionAbsolute:
+        x: 80
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        code: 'main = lambda arg1, arg2: {"digest": str(arg1)[:12000]}'
+        code_language: python3
+        outputs:
+          digest:
+            children: null
+            type: string
+        selected: false
+        title: 代码执行
+        type: code
+        variables:
+        - value_selector:
+          - '1797599302501'
+          - reports_json
+          value_type: string
+          variable: arg1
+        - value_selector:
+          - '1797599302501'
+          - sql_stats
+          value_type: string
+          variable: arg2
+      height: 51
+      id: '1797599359966'
+      position:
+        x: 382
+        y: 282
+      positionAbsolute:
+        x: 382
+        y: 282
+      selected: true
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4-flash
+          provider: langgenius/deepseek/deepseek
+        model_selector: null
+        prompt_template:
+        - id: f2dcb3ed-1c17-4bbf-a45f-5b4d09733dfe
+          role: system
+          text: 你是员工日报汇总助手，只做文字归纳，不计算、不猜测数字：所有数字必须原样引用 sql_stats 里的值。材料里没有的内容不要编造。只输出一个JSON对象，字段：brief_summary(字符串，今日整体概况)、key_outputs(字符串数组)、risk_points(字符串数组)、coordination(字符串数组)、mentioned_employee_ids(字符串数组)。
+        - id: 3e59e984-d48a-4b12-8091-028ddd820065
+          role: user
+          text: '统计日期范围：{{#1797599302501.date_range#}}
+
+            指标 sql_stats（数字唯一来源，原样引用）：
+
+            {{#1797599302501.sql_stats#}}
+
+            未提交人数：{{#1797599302501.unsubmitted_count#}}
+
+            当日已提交日报 reports_json：
+
+            {{#1797599359966.digest#}}
+
+            请据此输出 JSON。'
+        selected: false
+        title: LLM
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1797599406299'
+      position:
+        x: 683
+        y: 282
+      positionAbsolute:
+        x: 683
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        outputs:
+        - value_selector:
+          - '1797647106793'
+          - normalized_json
+          value_type: string
+          variable: summary_report
+        selected: true
+        title: 输出
+        type: end
+      height: 87
+      id: '1797599562900'
+      position:
+        x: 1284
+        y: 282
+      positionAbsolute:
+        x: 1284
+        y: 282
+      selected: true
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        code: "import json\n\nSTR_FIELDS = ('brief_summary',)\nLIST_FIELDS = ('key_outputs',\
+          \ 'risk_points', 'coordination', 'mentioned_employee_ids')\n\ndef main(arg1:\
+          \ str) -> dict:\n    text = str(arg1 or '')\n    low = text.lower()\n  \
+          \  if '</think>' in low:\n        text = text[low.rfind('</think>') + 8:]\n\
+          \    low = text.lower()\n    if '<think>' in low:\n        text = text[low.rfind('<think>')\
+          \ + 7:]\n    text = text.strip()\n    decoder = json.JSONDecoder()\n   \
+          \ obj = None\n    for pos, char in enumerate(text):\n        if char ==\
+          \ '{':\n            try:\n                candidate, _ = decoder.raw_decode(text[pos:])\n\
+          \                if isinstance(candidate, dict):\n                    obj\
+          \ = candidate\n                    break\n            except ValueError:\n\
+          \                pass\n    if obj is None:\n        raise ValueError('LLM\
+          \ output does not contain a JSON object')\n    out = {}\n    for key in\
+          \ STR_FIELDS:\n        value = obj.get(key, '')\n        if not isinstance(value,\
+          \ str):\n            raise TypeError(key + ' must be a string')\n      \
+          \  out[key] = value\n    for key in LIST_FIELDS:\n        value = obj.get(key,\
+          \ [])\n        if not isinstance(value, list) or any(not isinstance(item,\
+          \ str) for item in value):\n            raise TypeError(key + ' must be\
+          \ a list of strings')\n        out[key] = value\n    return {'normalized_json':\
+          \ json.dumps(out, ensure_ascii=False, separators=(',', ':'))}"
+        code_language: python3
+        outputs:
+          normalized_json:
+            children: null
+            type: string
+        selected: false
+        title: 代码执行 2
+        type: code
+        variables:
+        - value_selector:
+          - '1797599406299'
+          - text
+          value_type: string
+          variable: arg1
+      height: 51
+      id: '1797647106793'
+      position:
+        x: 984
+        y: 282
+      positionAbsolute:
+        x: 984
+        y: 282
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    viewport:
+      x: -41.499999999999886
+      y: -27.499999999999943
+      zoom: 0.9999999999999999
+  rag_pipeline_variables: []

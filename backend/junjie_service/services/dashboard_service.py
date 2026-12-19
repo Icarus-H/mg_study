@@ -201,6 +201,13 @@ def list_dashboards(
         "page": page,
         "page_size": page_size,
         "pages": (total + page_size - 1) // page_size if total else 0,
+        # 当前看板身份只来自已校验的 Actor，供前端按真实登录角色显隐写操作。
+        "viewer": {
+            "id": actor.id,
+            "real_name": actor.real_name,
+            "department": actor.department,
+            "role_code": actor.role_code,
+        },
     }
 
 

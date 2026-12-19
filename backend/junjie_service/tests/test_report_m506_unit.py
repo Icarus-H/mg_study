@@ -707,7 +707,7 @@ class WorkflowHelperTests(unittest.TestCase):
         with self.assertRaises(ReportServiceError) as ctx:
             wf.require_actor(make_settings(), None)
         self.assertEqual(ctx.exception.code, 4003)
-        self.assertIn("X-User-Id", ctx.exception.message)
+        self.assertIn("已校验的操作人身份", ctx.exception.message)
         with patch.object(wf, "resolve_actor", return_value=ADMIN) as resolve:
             self.assertEqual(wf.require_actor(make_settings(), 1), ADMIN)
             resolve.assert_called_once()

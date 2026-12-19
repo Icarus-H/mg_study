@@ -1,0 +1,325 @@
+app:
+  description: 新人入职指引问答:RAG 只依据生效版内部制度库回答,无依据转人工;不写库
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  mode: workflow
+  name: M3-07 新人入职指引
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/tongyi:0.3.0@11eafc70751bcf8d8d3e58aecd92c73360fe719ef3cddb764f8285858c0a14fd
+    version: null
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/deepseek:0.0.29@8aff4576395a45520e0637a2c46226c742e188a56ff3b85045357fbe551277d0
+    version: null
+kind: app
+site:
+  chat_color_theme: null
+  chat_color_theme_inverted: false
+  copyright: null
+  custom_disclaimer: ''
+  default_language: zh-Hans
+  description: null
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  input_placeholder: null
+  privacy_policy: null
+  show_workflow_steps: true
+  title: M3-07 新人入职指引
+  use_icon_as_answer_icon: false
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload: {}
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: start
+        targetType: knowledge-retrieval
+      id: 1797592442971--1797592467187-target
+      source: '1797592442971'
+      sourceHandle: source
+      target: '1797592467187'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: knowledge-retrieval
+        targetType: template-transform
+      id: 1797592467187-source-1797592929873-target
+      source: '1797592467187'
+      sourceHandle: source
+      target: '1797592929873'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: template-transform
+        targetType: llm
+      id: 1797592929873--1797593182396-target
+      source: '1797592929873'
+      sourceHandle: source
+      target: '1797593182396'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: llm
+        targetType: code
+      id: 1797593182396-source-1797647039453-target
+      source: '1797593182396'
+      sourceHandle: source
+      target: '1797647039453'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: code
+        targetType: end
+      id: 1797647039453-source-1797593250064-target
+      source: '1797647039453'
+      sourceHandle: source
+      target: '1797593250064'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        selected: false
+        title: 用户输入
+        type: start
+        variables:
+        - default: ''
+          hint: ''
+          label: user_query用户问题
+          options: []
+          placeholder: ''
+          required: true
+          type: text-input
+          variable: user_query
+      height: 108
+      id: '1797592442971'
+      position:
+        x: 80
+        y: 282
+      positionAbsolute:
+        x: 80
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        dataset_ids:
+        - 4TqjELOXcLuCJ84LY9It0P542SUzwvwy53wDM3WUJi6Zt06XPLqtO9EmnNg8jVx7
+        multiple_retrieval_config:
+          reranking_enable: true
+          reranking_mode: reranking_model
+          reranking_model:
+            model: gte-rerank-v2
+            provider: langgenius/tongyi/tongyi
+          score_threshold: null
+          top_k: 4
+          weights: null
+        query_attachment_selector: []
+        query_variable_selector:
+        - '1797592442971'
+        - user_query
+        retrieval_mode: multiple
+        selected: false
+        title: 知识检索
+        type: knowledge-retrieval
+      height: 89
+      id: '1797592467187'
+      position:
+        x: 382
+        y: 282
+      positionAbsolute:
+        x: 382
+        y: 282
+      selected: true
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        selected: false
+        template: '{% for x in arg1 %}[{{ x.title }}] {{ x.content }} {% endfor %}'
+        title: 模板转换
+        type: template-transform
+        variables:
+        - value_selector:
+          - '1797592467187'
+          - result
+          value_type: array[object]
+          variable: arg1
+      height: 51
+      id: '1797592929873'
+      position:
+        x: 683
+        y: 408
+      positionAbsolute:
+        x: 683
+        y: 408
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4-flash
+          provider: langgenius/deepseek/deepseek
+        prompt_template:
+        - id: c8b96143-7ded-41d1-8fde-6b1c84b695f8
+          role: system
+          text: 你是新人入职指引问答助手。只能依据输入里的「知识库片段」回答,严禁编造制度条款、流程或数字;片段没写的不补全。片段能回答时:简洁作答,并在
+            citations 里列出用到的文档标题/版本(片段里有才写)。片段不足以回答时:不要猜,need_human_handoff 设为 true,answer
+            里礼貌说明当前生效文档里没找到明确依据、已整理转人工,handoff_summary 写一句转人工摘要(问题+建议对接岗位)。只输出一个 JSON
+            对象,不要解释文字。格式:{"answer":"回答正文","citations":["文档标题/版本"],"need_human_handoff":false,"handoff_summary":""}
+        - id: 63f12253-7a31-4242-b99f-5520e4a40745
+          role: user
+          text: 用户问题：{{#1797592442971.user_query#}} 知识库片段：{{#1797592929873.output#}}
+        selected: false
+        title: LLM 2
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1797593182396'
+      position:
+        x: 984
+        y: 408
+      positionAbsolute:
+        x: 984
+        y: 408
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        outputs:
+        - value_selector:
+          - '1797647039453'
+          - normalized_json
+          value_type: string
+          variable: answer
+        selected: true
+        title: 输出
+        type: end
+      height: 87
+      id: '1797593250064'
+      position:
+        x: 1585
+        y: 408
+      positionAbsolute:
+        x: 1585
+        y: 408
+      selected: true
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        code: "import json\n\nSTR_FIELDS = ('answer', 'handoff_summary')\nLIST_FIELDS\
+          \ = ('citations',)\nBOOL_FIELDS = ('need_human_handoff',)\n\ndef main(arg1:\
+          \ str) -> dict:\n    text = str(arg1 or '')\n    low = text.lower()\n  \
+          \  if '</think>' in low:\n        text = text[low.rfind('</think>') + 8:]\n\
+          \    low = text.lower()\n    if '<think>' in low:\n        text = text[low.rfind('<think>')\
+          \ + 7:]\n    text = text.strip()\n    decoder = json.JSONDecoder()\n   \
+          \ obj = None\n    for pos, char in enumerate(text):\n        if char ==\
+          \ '{':\n            try:\n                candidate, _ = decoder.raw_decode(text[pos:])\n\
+          \                if isinstance(candidate, dict):\n                    obj\
+          \ = candidate\n                    break\n            except ValueError:\n\
+          \                pass\n    if obj is None:\n        raise ValueError('LLM\
+          \ output does not contain a JSON object')\n    out = {}\n    for key in\
+          \ STR_FIELDS:\n        value = obj.get(key, '')\n        if not isinstance(value,\
+          \ str):\n            raise TypeError(key + ' must be a string')\n      \
+          \  out[key] = value\n    for key in LIST_FIELDS:\n        value = obj.get(key,\
+          \ [])\n        if not isinstance(value, list) or any(not isinstance(item,\
+          \ str) for item in value):\n            raise TypeError(key + ' must be\
+          \ a list of strings')\n        out[key] = value\n    for key in BOOL_FIELDS:\n\
+          \        value = obj.get(key, False)\n        if not isinstance(value, bool):\n\
+          \            raise TypeError(key + ' must be a boolean')\n        out[key]\
+          \ = value\n    return {'normalized_json': json.dumps(out, ensure_ascii=False,\
+          \ separators=(',', ':'))}"
+        code_language: python3
+        outputs:
+          normalized_json:
+            children: null
+            type: string
+        selected: false
+        title: 代码执行
+        type: code
+        variables:
+        - value_selector:
+          - '1797593182396'
+          - text
+          value_type: string
+          variable: arg1
+      height: 51
+      id: '1797647039453'
+      position:
+        x: 1285
+        y: 408
+      positionAbsolute:
+        x: 1285
+        y: 408
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    viewport:
+      x: -454.9222683229308
+      y: 51.63542927940003
+      zoom: 0.545657963943743
+  rag_pipeline_variables: []

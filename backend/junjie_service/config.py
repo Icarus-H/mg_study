@@ -63,6 +63,15 @@ class Settings:
     dify_m5_08_api_url: str = ""
     dify_m5_08_api_key: str = ""
     dify_m5_08_timeout_seconds: float = 45.0
+    # M0-04 independent audit. Credentials stay server-side; the caller never
+    # chooses which audit model is used.
+    audit_service_token: str = ""
+    audit_dify_base_url: str = ""
+    audit_dify_api_key: str = ""
+    audit_dify_review_path: str = "/workflows/run"
+    audit_dify_model: str = "deepseek-v4-flash"
+    audit_dify_timeout_seconds: float = 45.0
+    audit_dify_insecure_tls: bool = False
 
     @property
     def notification_url(self) -> str:
@@ -75,6 +84,27 @@ class Settings:
         if not path:
             return base
         return f"{base}/{path.lstrip('/')}"
+
+    @property
+    def audit_dify_url(self) -> str:
+        base = (self.audit_dify_base_url or "").strip().rstrip("/")
+        path = (self.audit_dify_review_path or "").strip()
+        if not base:
+            return ""
+        if path.startswith("http://") or path.startswith("https://"):
+            return path
+        if not path:
+            return base
+        return f"{base}/{path.lstrip('/')}"
+
+    @property
+    def audit_ready(self) -> bool:
+        return bool(
+            self.audit_service_token.strip()
+            and self.audit_dify_url
+            and self.audit_dify_api_key.strip()
+            and self.audit_dify_model.strip()
+        )
 
 
 def load_settings() -> Settings:
@@ -95,4 +125,11 @@ def load_settings() -> Settings:
         dify_m5_08_api_url=os.getenv("DIFY_M5_08_API_URL", "").strip(),
         dify_m5_08_api_key=os.getenv("DIFY_M5_08_API_KEY", "").strip(),
         dify_m5_08_timeout_seconds=_env_float("DIFY_M5_08_TIMEOUT_SECONDS", 45.0),
+        audit_service_token=os.getenv("AUDIT_SERVICE_TOKEN", "").strip(),
+        audit_dify_base_url=os.getenv("AUDIT_DIFY_BASE_URL", "").strip(),
+        audit_dify_api_key=os.getenv("AUDIT_DIFY_API_KEY", "").strip(),
+        audit_dify_review_path=os.getenv("AUDIT_DIFY_REVIEW_PATH", "/workflows/run").strip(),
+        audit_dify_model=os.getenv("AUDIT_DIFY_MODEL", "deepseek-v4-flash").strip(),
+        audit_dify_timeout_seconds=_env_float("AUDIT_DIFY_TIMEOUT_SECONDS", 45.0),
+        audit_dify_insecure_tls=_env_bool("AUDIT_DIFY_INSECURE_TLS", False),
     )

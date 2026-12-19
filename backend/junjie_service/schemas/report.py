@@ -45,7 +45,7 @@ class DailySummaryRequest(BaseModel):
     generated_by: int | None = Field(
         default=None,
         ge=1,
-        description="兼容 M5-07 的可选字段；若传入必须等于 X-User-Id",
+        description="兼容 M5-07 历史请求的可选生成人标识；不参与鉴权，受保护接口的操作人只取自已校验的统一会话",
     )
     department_scope: str | None = Field(
         default=None,

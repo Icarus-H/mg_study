@@ -53,6 +53,12 @@ export interface DashboardList {
   page: number
   page_size: number
   pages: number
+  viewer: {
+    id: number
+    real_name: string
+    department: string | null
+    role_code: string | null
+  }
 }
 
 export interface MetricSpec {

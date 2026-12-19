@@ -1,6 +1,6 @@
 """M5-06 报告权限：按内部角色 + 部门数据范围做简单可用控制。
 
-规则（只认服务端 X-User-Id 查到的账号，不信任请求体里的角色/部门）：
+规则（只认统一鉴权会话的 identity.user_id 查到的账号，不信任请求头/请求体里的自报角色、部门）：
 - admin：查看、导出、生成、确认、调度所有报告；
 - manager：仅允许 customer_ops / daily_summary / weekly_summary /
   complaint_weekly；可查看/导出/生成/重跑/确认/修改这些类型的全公司或本部门
@@ -95,7 +95,7 @@ def actor_from_row(row: dict[str, Any]) -> Actor:
 
 
 def resolve_actor(settings: Settings, user_id: int) -> Actor:
-    """按 X-User-Id 查库并校验内部账号；学生/停用/不存在一律拒绝。"""
+    """按已校验会话中的 user_id 查库并校验内部账号；学生/停用/不存在一律拒绝。"""
     with db_cursor(settings) as cur:
         cur.execute(SELECT_ACTOR_SQL, (user_id,))
         row = cur.fetchone()

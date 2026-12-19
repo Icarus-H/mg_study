@@ -6,6 +6,7 @@ from typing import Any
 
 CODE_OK = 0
 CODE_PARAM = 4001
+CODE_AUDIT_REJECTED = 4003
 CODE_INTERNAL = 5000
 
 

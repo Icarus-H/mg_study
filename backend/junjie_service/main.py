@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from common import CODE_INTERNAL, CODE_PARAM, fail, ok
 from config import Settings, load_settings
 from db import ping_database
+from routers.audit import router as audit_router
 from routers.org import router as org_router
 from routers.report import router as report_router
 from routers.report_ext import router as report_ext_router
@@ -61,13 +62,15 @@ app = FastAPI(
         "数据质量校验、钻取与 sql_stats 快照留痕；M5-06 报告通用能力："
         "预览草稿、确认归档、版本管理、重跑、PDF/Excel 导出、APScheduler 定时调度与失败告警；"
         "M5-02 员工日报汇总（日）的只读 Dify 输入装配；M5-08 指标注册表、参数化只读 SQL 模板与看板配置；"
-        "M5-03 周报、M5-05 投诉周报、M5-01 客户经营、M5-04 心理周报的只读取数/Dify 输入装配。"
+        "M5-03 周报、M5-05 投诉周报、M5-01 客户经营、M5-04 心理周报的只读取数/Dify 输入装配；"
+        "M0-04 独立操作审计：仅 approved 放行并落库 ai_audit_log。"
     ),
     version="0.5.0",
     lifespan=lifespan,
 )
 
 app.include_router(org_router, prefix="/api/junjie")
+app.include_router(audit_router, prefix="/api/junjie")
 app.include_router(report_router, prefix="/api/junjie")
 app.include_router(report_ext_router, prefix="/api/junjie")
 
@@ -77,7 +80,7 @@ def service_index():
     return ok(
         {
             "service": "junjie_service",
-            "modules": ["M3-06", "M5-07", "M5-06", "M5-02", "M5-08", "M5-03", "M5-05", "M5-01", "M5-04"],
+            "modules": ["M3-06", "M5-07", "M5-06", "M5-02", "M5-08", "M5-03", "M5-05", "M5-01", "M5-04", "M0-04"],
             "version": "0.5.0",
             "docs": "/docs",
         }
@@ -99,7 +102,7 @@ def health(request: Request):
     data = {
         "service": "junjie_service",
         "version": "0.5.0",
-        "modules": ["M3-06", "M5-07", "M5-06", "M5-02", "M5-08", "M5-03", "M5-05", "M5-01", "M5-04"],
+        "modules": ["M3-06", "M5-07", "M5-06", "M5-02", "M5-08", "M5-03", "M5-05", "M5-01", "M5-04", "M0-04"],
         "database": database_ok,
         "report_scheduler": scheduler,
     }
@@ -122,7 +125,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(ReportServiceError)
 async def report_service_exception_handler(request: Request, exc: ReportServiceError):
-    """依赖项（如 X-User-Id 鉴权）抛出的业务错误也返回统一信封。"""
+    """依赖项（如统一会话令牌对应的账号校验）抛出的业务错误也返回统一信封。"""
     return JSONResponse(status_code=200, content=fail(exc.code, exc.message, exc.data))
 
 

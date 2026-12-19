@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from './api'
 import { MetricCard, SkeletonBoard } from './components/Charts'
 import { EditorModal } from './components/EditorModal'
@@ -45,10 +45,19 @@ interface EditorState {
   row: DashboardRow | null
 }
 
-function readSavedActor(): number | null {
+const SESSION_STORAGE_KEY = 'junjie.report.session'
+
+interface Viewer {
+  id: number
+  real_name: string
+  department: string | null
+  role_code: string | null
+}
+
+function readSessionToken(): string | null {
   try {
-    const saved = window.localStorage.getItem('junjie.m508.actor')
-    return saved ? Number(saved) : null
+    const saved = window.sessionStorage.getItem(SESSION_STORAGE_KEY)?.trim()
+    return saved || null
   } catch {
     return null
   }
@@ -77,7 +86,10 @@ export default function App() {
   const [boot, setBoot] = useState<{ workspace: WorkspaceSetup; registry: RegistryResponse } | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
   const [bootAttempt, setBootAttempt] = useState(0)
-  const [actorId, setActorId] = useState<number | null>(null)
+  // 会话令牌只保存在当前标签页，不写入 localStorage，也不由前端自报 user_id。
+  const [sessionToken, setSessionToken] = useState<string | null>(() => readSessionToken())
+  const [viewer, setViewer] = useState<Viewer | null>(null)
+  const [tokenDraft, setTokenDraft] = useState('')
   const [dashboards, setDashboards] = useState<DashboardRow[]>([])
   const [listLoading, setListLoading] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
@@ -103,13 +115,6 @@ export default function App() {
       .then(([workspace, registry]) => {
         if (!active) return
         setBoot({ workspace, registry })
-        setActorId((current) => {
-          const actors = workspace.actors
-          if (current != null && actors.some((actor) => actor.id === current)) return current
-          const saved = readSavedActor()
-          if (saved != null && actors.some((actor) => actor.id === saved)) return saved
-          return actors.find((actor) => actor.role_code === 'admin')?.id ?? actors[0]?.id ?? null
-        })
       })
       .catch((error) => {
         if (active) setBootError(errorMessage(error, '工作台初始化失败，请稍后重试'))
@@ -120,14 +125,21 @@ export default function App() {
   }, [bootAttempt])
 
   useEffect(() => {
-    if (!boot || actorId == null) return
+    if (!boot || !sessionToken) return
     const controller = new AbortController()
+    const token = sessionToken
     setListLoading(true)
     setListError(null)
     api
-      .dashboards(actorId, controller.signal)
+      .dashboards(token, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
+        setViewer(result.viewer)
+        try {
+          window.sessionStorage.setItem(SESSION_STORAGE_KEY, token)
+        } catch {
+          // 会话存储不可用时仍可在当前页面使用，刷新后需重新输入令牌。
+        }
         setDashboards(result.items)
         setSelectedId((current) => {
           if (current != null && result.items.some((item) => item.id === current)) return current
@@ -138,13 +150,21 @@ export default function App() {
       .catch((error) => {
         if (controller.signal.aborted) return
         setListError(errorMessage(error, '读取看板列表失败'))
+        setViewer(null)
         setDashboards([])
+        setSelectedId(null)
+        setEvaluation(null)
+        try {
+          window.sessionStorage.removeItem(SESSION_STORAGE_KEY)
+        } catch {
+          // 忽略无法清理的浏览器存储。
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setListLoading(false)
       })
     return () => controller.abort()
-  }, [boot, actorId, listAttempt])
+  }, [boot, sessionToken, listAttempt])
 
   useEffect(() => {
     if (selectedId == null) {
@@ -166,8 +186,9 @@ export default function App() {
   }, [selectedId])
 
   useEffect(() => {
-    if (!boot || actorId == null || selectedId == null || !reportDate) return
+    if (!boot || !sessionToken || selectedId == null || !reportDate) return
     const controller = new AbortController()
+    const token = sessionToken
     let active = true
     setEvalLoading(true)
     setEvalError(null)
@@ -177,7 +198,7 @@ export default function App() {
     setAiState(null)
 
     const load = async () => {
-      const data = await api.dashboardData(actorId, selectedId, reportDate, controller.signal)
+      const data = await api.dashboardData(token, selectedId, reportDate, controller.signal)
       if (!active) return
       setEvaluation(data)
       setEvalLoading(false)
@@ -197,7 +218,7 @@ export default function App() {
           try {
             const responses = await Promise.all(
               history.map(async (date) => {
-                const result = await api.metricSeriesPoint(actorId, reportType, date, widget.metric_key, controller.signal)
+                const result = await api.metricSeriesPoint(token, reportType, date, widget.metric_key, controller.signal)
                 const metric = result.metrics[0]
                 if (!metric) throw new Error('empty-metric')
                 return {
@@ -237,9 +258,9 @@ export default function App() {
       active = false
       controller.abort()
     }
-    // boot 对象只在初始化时变化；以 actorId/selectedId/reportDate/refreshTick 驱动取数。
+    // boot 对象只在初始化时变化；以 sessionToken/selectedId/reportDate/refreshTick 驱动取数。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot, actorId, selectedId, reportDate, refreshTick])
+  }, [boot, sessionToken, selectedId, reportDate, refreshTick])
 
   useEffect(() => {
     if (!evaluation || !autoRefresh) return
@@ -262,30 +283,48 @@ export default function App() {
     () => dashboards.find((item) => item.id === selectedId) ?? null,
     [dashboards, selectedId],
   )
-  const selectedActor = useMemo(
-    () => boot?.workspace.actors.find((actor) => actor.id === actorId) ?? null,
-    [boot, actorId],
-  )
-  const isAdmin = selectedActor?.role_code === 'admin'
+  const isAdmin = viewer?.role_code === 'admin'
   const activeMeta = selectedRow ? REPORT_META[selectedRow.report_type] : null
 
-  const changeActor = (nextId: number) => {
-    setActorId(nextId)
+  const handleLogin = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const next = tokenDraft.trim()
+    if (!next || listLoading) return
+    setListError(null)
+    setViewer(null)
+    setTokenDraft('')
+    setSessionToken(next)
+    // 同一令牌在临时鉴权故障后重试时状态值不变，也需要重新触发列表请求。
+    setListAttempt((attempt) => attempt + 1)
+  }
+
+  const handleLogout = () => {
     try {
-      window.localStorage.setItem('junjie.m508.actor', String(nextId))
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY)
     } catch {
-      // 本地存储不可用时仅保留本次会话选择。
+      // 忽略无法清理的浏览器存储。
     }
+    setSessionToken(null)
+    setViewer(null)
+    setTokenDraft('')
+    setDashboards([])
+    setSelectedId(null)
+    setEvaluation(null)
+    setSeriesMap({})
+    setEditor(null)
+    setAiState(null)
+    setListError(null)
+    setListLoading(false)
   }
 
   const retryLoad = useCallback(() => setRefreshTick((tick) => tick + 1), [])
 
   const handleAskAi = async () => {
-    if (actorId == null || selectedId == null || !reportDate || aiState?.phase === 'loading') return
+    if (!sessionToken || selectedId == null || !reportDate || aiState?.phase === 'loading') return
     const sequence = ++aiSequence.current
     setAiState({ phase: 'loading' })
     try {
-      const result = await api.summarizeDashboard(actorId, selectedId, reportDate)
+      const result = await api.summarizeDashboard(sessionToken, selectedId, reportDate)
       if (aiSequence.current === sequence) setAiState({ phase: 'success', data: result })
     } catch (error) {
       if (aiSequence.current !== sequence) return
@@ -331,6 +370,39 @@ export default function App() {
           ) : (
             <div className="boot-loader"><span /><span /><span /></div>
           )}
+        </div>
+      </div>
+    )
+  }
+
+  if (!viewer) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-card session-card">
+          <BrandMark />
+          <span className="eyebrow">JUNJIE · SMART REPORTING</span>
+          <h1>连接你的洞察看板</h1>
+          <p>请输入统一登录后取得的工作台会话令牌。令牌仅保存在当前浏览器标签页，由后端校验真实身份与报告权限。</p>
+          {listError && <p className="session-error" role="alert">{listError}</p>}
+          <form className="session-form" onSubmit={handleLogin}>
+            <label htmlFor="session-token">工作台会话令牌</label>
+            <input
+              id="session-token"
+              name="token"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              required
+              placeholder="粘贴会话令牌"
+              value={tokenDraft}
+              onChange={(event) => setTokenDraft(event.target.value)}
+              disabled={listLoading}
+            />
+            <button type="submit" className="btn btn-primary" disabled={listLoading || !tokenDraft.trim()}>
+              {listLoading ? '正在验证会话…' : '进入工作台'}
+            </button>
+          </form>
+          <p className="session-hint">本地联调时，后端开启 MOCK_BASE_SERVICES=true 后可分别填写 mock_admin 或 mock_manager 验证两种看板角色；真实环境必须关闭 Mock 并使用正式会话。</p>
         </div>
       </div>
     )
@@ -397,30 +469,19 @@ export default function App() {
           <div className="breadcrumb"><span>智能报告</span><Icon name="chevronRight" size={13} /><span>M5-08</span><Icon name="chevronRight" size={13} /><strong>洞察看板</strong></div>
           <div className="topbar-right">
             <span className="live-badge"><i />只读聚合 · 实时计算</span>
-            <div className="actor-control">
-              <span className="actor-avatar">{selectedActor?.real_name.slice(0, 1) ?? '?'}</span>
+            <div className="actor-control session-control">
+              <span className="actor-avatar">{viewer.real_name.slice(0, 1) || '?'}</span>
               <label>
-                <small>当前身份 · {selectedActor ? roleLabel(selectedActor.role_code) : '未选择'}</small>
-                <select
-                  aria-label="切换演示身份"
-                  value={actorId ?? ''}
-                  onChange={(event) => changeActor(Number(event.target.value))}
-                >
-                  {boot.workspace.actors.map((actor) => (
-                    <option key={actor.id} value={actor.id}>{actor.real_name} · {actor.department}</option>
-                  ))}
-                </select>
+                <small>当前身份 · {roleLabel(viewer.role_code ?? '')}</small>
+                <strong>{viewer.real_name}{viewer.department ? ` · ${viewer.department}` : ''}</strong>
               </label>
-              <Icon name="chevronDown" size={15} />
+              <button type="button" className="session-exit" onClick={handleLogout}>退出</button>
             </div>
           </div>
         </header>
 
         <main className="main-content">
-          {actorId == null ? (
-            <div className="inline-error"><Icon name="warning" size={18} /><span>服务未返回任何可用的演示身份，请检查后端种子数据。</span></div>
-          ) : (
-            <>
+          <>
               <section
                 className="hero"
                 style={{ ['--accent' as string]: activeMeta?.color ?? '#0f7b8f', ['--soft' as string]: activeMeta?.soft ?? '#e4f4f5' }}
@@ -432,7 +493,7 @@ export default function App() {
                   <div className="hero-meta">
                     {selectedRow && <span className="hero-cadence"><i />{activeMeta?.full} · {activeMeta?.cadence}观察</span>}
                     {evaluation && <span>最近取数 {refreshedAtLabel(evaluation.refreshed_at)}</span>}
-                    {!isAdmin && selectedActor && <span className="readonly-badge"><Icon name="lock" size={13} />只读视图</span>}
+                    {!isAdmin && <span className="readonly-badge"><Icon name="lock" size={13} />只读视图</span>}
                   </div>
                 </div>
                 <div className="hero-actions">
@@ -601,8 +662,7 @@ export default function App() {
                 </>
               ) : null}
 
-            </>
-          )}
+          </>
         </main>
       </div>
 
@@ -616,10 +676,10 @@ export default function App() {
           title={evaluation.dashboard.title}
         />
       )}
-      {editor && actorId != null && (
+      {editor && sessionToken && (
         <EditorModal
           mode={editor.mode}
-          actorId={actorId}
+          sessionToken={sessionToken}
           dashboardId={editor.row?.id ?? null}
           initial={editor.mode === 'edit' ? editor.row?.dashboard_config ?? null : null}
           registry={boot.registry.metrics}

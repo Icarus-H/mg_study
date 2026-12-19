@@ -20,7 +20,7 @@ import { Icon } from './Icons'
 
 interface EditorModalProps {
   mode: 'create' | 'edit'
-  actorId: number
+  sessionToken: string
   dashboardId: number | null
   initial: DashboardConfig | null
   registry: MetricSpec[]
@@ -70,7 +70,7 @@ function makeWidgetId(used: Set<string>): string {
   return candidate
 }
 
-export function EditorModal({ mode, actorId, dashboardId, initial, registry, onClose, onSaved }: EditorModalProps) {
+export function EditorModal({ mode, sessionToken, dashboardId, initial, registry, onClose, onSaved }: EditorModalProps) {
   const [draft, setDraft] = useState<DashboardConfig>(() =>
     initial
       ? normalizeInitial(initial)
@@ -200,7 +200,7 @@ export function EditorModal({ mode, actorId, dashboardId, initial, registry, onC
     setBusy(true)
     setError(null)
     try {
-      const result = await api.previewDashboard(actorId, draft)
+      const result = await api.previewDashboard(sessionToken, draft)
       setPreview(result)
       setStep('preview')
     } catch (caught) {
@@ -217,8 +217,8 @@ export function EditorModal({ mode, actorId, dashboardId, initial, registry, onC
     try {
       const row =
         mode === 'create'
-          ? await api.createDashboard(actorId, draft)
-          : await api.updateDashboard(actorId, dashboardId as number, draft)
+          ? await api.createDashboard(sessionToken, draft)
+          : await api.updateDashboard(sessionToken, dashboardId as number, draft)
       onSaved(row, mode)
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : '保存看板失败，请稍后重试')

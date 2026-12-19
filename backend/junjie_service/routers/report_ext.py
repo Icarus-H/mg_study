@@ -165,7 +165,7 @@ def m5_08_dashboard_workspace(settings: Settings = Depends(get_settings)):
                 "chart_types": ["number", "line", "bar", "pie", "table"],
                 "max_widgets": 24,
                 "ai_summary_available": summary_available(settings),
-                "auth_note": "本地演示身份通过 X-User-Id 传入；正式部署由统一登录/网关确认操作人。",
+                "auth_note": "受保护接口须携带 X-Session-Token，经统一鉴权确认会话后加载本人报告权限；不接受 X-User-Id 自报身份。",
             }
         )
     except Exception as exc:  # noqa: BLE001

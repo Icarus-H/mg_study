@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import logging
+import sys
 from datetime import date
+from pathlib import Path as FilePath
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Response
 from fastapi.responses import JSONResponse
+
+# 复用 backend/shared 的统一鉴权；按文件位置定位，避免依赖启动目录。
+_BACKEND_DIR = FilePath(__file__).resolve().parents[2]
+if str(_BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_DIR))
+from shared.auth_client import verify_context  # noqa: E402
 
 from common import CODE_INTERNAL, fail, ok
 from config import Settings
@@ -64,14 +72,24 @@ def _unexpected_error(exc: Exception, context: str) -> JSONResponse:
 
 def get_report_actor(
     settings: Settings = Depends(get_settings),
-    x_user_id: int | None = Header(
-        default=None,
-        alias="X-User-Id",
-        description="服务端从网关注入的可信操作人 sys_user.id；不接受 body/query 伪造身份",
+    x_session_token: str = Header(
+        default="",
+        alias="X-Session-Token",
+        description="统一登录会话令牌；由 shared.auth_client.verify_context 校验后取 identity.user_id",
     ),
 ) -> Actor:
-    """身份只取 X-User-Id；缺失/非内部启用账号抛 ReportServiceError。"""
-    return require_actor(settings, x_user_id)
+    """身份只取统一登录上下文；再按 sys_user 校验内部启用账号。
+
+    不读取 X-User-Id、body 或 query 中的身份字段。共享鉴权的 401/403/503
+    由 main.py 的 HTTP 异常处理器转为统一失败信封并保留真实状态码；令牌有效
+    但账号不存在、停用或非内部账号时，由 require_actor 抛业务拒绝。
+    """
+    context = verify_context(x_session_token, include_profile=False)
+    identity = context.get("identity")
+    user_id = identity.get("user_id") if isinstance(identity, dict) else None
+    if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
+        raise HTTPException(status_code=503, detail="鉴权服务返回异常")
+    return require_actor(settings, user_id)
 
 
 # ---------------------------------------------------------------------------

@@ -2,11 +2,12 @@
 -- junjie · M3-06 组织架构查询 增量种子数据
 -- 执行顺序: base_sql -> base_seed -> junjie_ddl.sql -> junjie_seed.sql
 -- 说明:
---   1. sys_organization 是 junjie 自有的基础表。INSERT IGNORE 只补缺失的部门行，
---      不覆盖既有行；UPDATE 只填新增字段 duty 的空值，不修改既有任何业务列。
+--   1. sys_organization 使用 INSERT IGNORE 只补缺失的部门行，不覆盖既有行。
+--      基线已存在的部门不会被 UPDATE，故其 duty 是否为空由公共负责人另行评审/维护；
+--      本脚本不执行任何 UPDATE，也不改写基线已有的部门职能或其他列。
 --   2. org_position 使用显式主键 + INSERT IGNORE（id 与 sys_user.id 对齐）。
 --   3. 仅使用 sys_user 中已有员工（user_type='employee'），不写入/修改 sys_user。
---   4. 本文件可重复执行，不包含 DROP / DELETE / TRUNCATE。
+--   4. 本文件可重复执行，只含 INSERT IGNORE，不包含 UPDATE / DELETE / DROP / TRUNCATE。
 -- ============================================================
 
 USE `education_service`;
@@ -46,28 +47,6 @@ VALUES
      '负责佛山顺德合作校区的招生咨询、合作项目对接与校区运营。'),
     (15, '东莞松山湖合作校区', 1, 2, 9, 15, 1,
      '负责东莞松山湖合作校区的招生咨询、项目交付与校区协同。');
-
-UPDATE `sys_organization`
-SET `duty` = CASE `id`
-    WHEN 1 THEN '统筹公司教育服务战略、经营计划、资源协同与品牌管理，为各业务部门和校区提供职能支持。'
-    WHEN 2 THEN '负责国际留学市场拓展、招生咨询、客户转化、销售目标管理与渠道合作。'
-    WHEN 3 THEN '负责教学运行、教务安排、学生服务、教学质量跟踪与学业支持。'
-    WHEN 4 THEN '负责双元制及新加坡项目的课程运营、项目交付、学员服务与校企协同。'
-    WHEN 5 THEN '负责新加坡国际本硕项目的招生咨询、申请规划、材料指导和学员跟进。'
-    WHEN 6 THEN '负责德国双元制项目的院校合作、培养方案落地、项目运营与学员服务。'
-    WHEN 7 THEN '负责学生心理健康教育、关怀活动、日常支持、风险线索记录与转介。'
-    WHEN 8 THEN '负责学员售后、投诉受理、工单跟进、处理结果反馈与服务改进。'
-    WHEN 9 THEN '负责数据治理、指标统计、智能报告生成与数据分析支持。'
-    WHEN 10 THEN '负责新媒体内容策划、账号运营、品牌传播与线上招生素材制作。'
-    WHEN 11 THEN '负责天河校区到访接待、现场咨询、教学服务与校区日常运营。'
-    WHEN 12 THEN '负责广州大学城区域招生咨询、校园渠道拓展与学员服务。'
-    WHEN 13 THEN '负责深圳福田区域招生咨询、客户关系维护与渠道合作。'
-    WHEN 14 THEN '负责佛山顺德合作校区的招生咨询、合作项目对接与校区运营。'
-    WHEN 15 THEN '负责东莞松山湖合作校区的招生咨询、项目交付与校区协同。'
-    ELSE `duty`
-END
-WHERE `id` IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
-  AND (`duty` IS NULL OR `duty` = '');
 
 -- 2) 11 名在岗员工的岗位与岗位职责（管理员 id=1 不属于员工目录，不写入岗位）
 INSERT IGNORE INTO `org_position`

@@ -1428,9 +1428,9 @@ def run_schedule_now(
 
 
 def require_actor(settings: Settings, user_id: int | None) -> Actor:
-    """路由层辅助：缺少 X-User-Id 统一按无权限处理。"""
+    """路由层辅助：缺少已校验会话的身份时按无权限处理。"""
     if user_id is None:
-        raise ReportServiceError(CODE_FORBIDDEN, "缺少 X-User-Id，无法确认操作人")
+        raise ReportServiceError(CODE_FORBIDDEN, "缺少已校验的操作人身份，无法确认操作人")
     return resolve_actor(settings, int(user_id))
 
 

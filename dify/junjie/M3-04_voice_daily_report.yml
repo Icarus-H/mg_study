@@ -1,0 +1,255 @@
+app:
+  description: M3-04 口述日报：口述文字转结构化日报草稿（五模块 JSON），只出草稿不写库。
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  mode: workflow
+  name: M3-04 口述日报
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/deepseek:0.0.29@8aff4576395a45520e0637a2c46226c742e188a56ff3b85045357fbe551277d0
+    version: null
+kind: app
+site:
+  chat_color_theme: null
+  chat_color_theme_inverted: false
+  copyright: null
+  custom_disclaimer: ''
+  default_language: zh-Hans
+  description: null
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  input_placeholder: null
+  privacy_policy: null
+  show_workflow_steps: true
+  title: M3-04 口述日报
+  use_icon_as_answer_icon: false
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload: {}
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: start
+        targetType: llm
+      id: 1797581903869--1797582022252-target
+      source: '1797581903869'
+      sourceHandle: source
+      target: '1797582022252'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: llm
+        targetType: code
+      id: 1797582022252--1797582214261-target
+      source: '1797582022252'
+      sourceHandle: source
+      target: '1797582214261'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: code
+        targetType: end
+      id: 1797582214261--1797582312158-target
+      source: '1797582214261'
+      sourceHandle: source
+      target: '1797582312158'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        selected: false
+        title: 用户输入
+        type: start
+        variables:
+        - default: ''
+          hint: ''
+          label: raw_text
+          options: []
+          placeholder: ''
+          required: true
+          type: paragraph
+          variable: raw_text
+        - default: ''
+          hint: ''
+          label: work_date
+          options: []
+          placeholder: ''
+          required: true
+          type: text-input
+          variable: work_date
+        - default: ''
+          hint: ''
+          label: employee_name
+          options: []
+          placeholder: ''
+          required: false
+          type: text-input
+          variable: employee_name
+        - default: ''
+          hint: ''
+          label: candidate_entities
+          options: []
+          placeholder: ''
+          required: false
+          type: paragraph
+          variable: candidate_entities
+      height: 186
+      id: '1797581903869'
+      position:
+        x: 80
+        y: 282
+      positionAbsolute:
+        x: 80
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4-flash
+          provider: langgenius/deepseek/deepseek
+        prompt_template:
+        - id: 04ef6a64-e50b-403a-8fa1-13eca505a1d5
+          role: system
+          text: 你是企业日报结构化助手。输入是员工的一段口述转写（口语、重复、同音错字都可能存在），请整理成结构化日报草稿。只输出一个严格合法的 JSON
+            对象，不要 markdown 代码块，不要任何解释文字。字段固定五个，每个都是字符串数组：completed_today（今日完成）、key_progress（关键进展）、issues_and_risks（问题与风险）、coordination_needed（需协调事项）、tomorrow_plan（明日计划）。规则：1.
+            口述里没提到的模块填空数组 []，严禁脑补，不要编造没出现的事实、客户名、项目名、人名、日期。2. 数字（工时、件数、金额、日期）只许原样提取口述里出现过的，不做换算、不推算、不补造。3.
+            客户/项目名尽量对齐候选实体列表里的写法，明显是同一个才对齐，不确定就保留原话。4. 每条一句话、动词开头，保留原话关键信息，不加评价。
+        - id: 4be41383-7859-4d3f-8cdd-d6137a1b2eaf
+          role: user
+          text: 日期：{{#1797581903869.work_date#}}；员工：{{#1797581903869.employee_name#}}；候选实体：{{#1797581903869.candidate_entities#}}；口述转写：{{#1797581903869.raw_text#}}
+        selected: false
+        title: LLM
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1797582022252'
+      position:
+        x: 382
+        y: 303
+      positionAbsolute:
+        x: 382
+        y: 303
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        code: "import json\r\n\r\nLIST_FIELDS = ('completed_today', 'key_progress',\
+          \ 'issues_and_risks', 'coordination_needed', 'tomorrow_plan')\r\n\r\ndef\
+          \ main(arg1: str) -> dict:\r\n    text = str(arg1 or '')\r\n    low = text.lower()\r\
+          \n    if '</think>' in low:\r\n        text = text[low.rfind('</think>')\
+          \ + 8:]\r\n    low = text.lower()\r\n    if '<think>' in low:\r\n      \
+          \  text = text[low.rfind('<think>') + 7:]\r\n    text = text.strip()\r\n\
+          \    decoder = json.JSONDecoder()\r\n    obj = None\r\n    for pos, char\
+          \ in enumerate(text):\r\n        if char == '{':\r\n            try:\r\n\
+          \                candidate, _ = decoder.raw_decode(text[pos:])\r\n     \
+          \           if isinstance(candidate, dict):\r\n                    obj =\
+          \ candidate\r\n                    break\r\n            except ValueError:\r\
+          \n                pass\r\n    if obj is None:\r\n        raise ValueError('LLM\
+          \ output does not contain a JSON object')\r\n    out = {}\r\n    for key\
+          \ in LIST_FIELDS:\r\n        value = obj.get(key, [])\r\n        if not\
+          \ isinstance(value, list) or any(not isinstance(item, str) for item in value):\r\
+          \n            raise TypeError(key + ' must be a list of strings')\r\n  \
+          \      out[key] = value\r\n    return {'report_draft': json.dumps(out, ensure_ascii=False,\
+          \ separators=(',', ':'))} "
+        code_language: python3
+        outputs:
+          report_draft:
+            children: null
+            type: string
+        selected: true
+        title: 代码执行
+        type: code
+        variables:
+        - value_selector:
+          - '1797582022252'
+          - text
+          value_type: string
+          variable: arg1
+      height: 51
+      id: '1797582214261'
+      position:
+        x: 676.107809870018
+        y: 303
+      positionAbsolute:
+        x: 676.107809870018
+        y: 303
+      selected: true
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        outputs:
+        - value_selector:
+          - '1797582214261'
+          - report_draft
+          value_type: string
+          variable: report_draft
+        selected: false
+        title: 输出
+        type: end
+      height: 87
+      id: '1797582312158'
+      position:
+        x: 979.4052065800117
+        y: 303
+      positionAbsolute:
+        x: 979.4052065800117
+        y: 303
+      selected: true
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    viewport:
+      x: 63.6243814253086
+      y: 131.02053647390963
+      zoom: 0.4352752816480619
+  rag_pipeline_variables: []

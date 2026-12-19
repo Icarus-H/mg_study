@@ -535,6 +535,35 @@ summary:focus-visible {
   color: #84928f;
 }
 
+.session-control strong {
+  max-width: 218px;
+  overflow: hidden;
+  color: #263b45;
+  font-size: 12.3px;
+  font-weight: 650;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-exit {
+  flex: none;
+  height: 28px;
+  margin-left: 3px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-left: 1px solid #e4ded2;
+  color: #667b77;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  cursor: pointer;
+}
+
+.session-exit:hover {
+  color: #1f5860;
+}
+
 /* ── Main & hero ───────────────────────────────────────────────────────── */
 .main-content {
   width: 100%;
@@ -3163,6 +3192,73 @@ summary:focus-visible {
   color: #73847d;
   font-size: 13px;
   line-height: 1.75;
+}
+
+.session-card {
+  width: min(100%, 450px);
+}
+
+.session-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+  text-align: left;
+}
+
+.session-form label {
+  color: #465f61;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.session-form input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid #d4cdbd;
+  border-radius: 12px;
+  outline: none;
+  color: #1d313d;
+  font: inherit;
+  font-size: 14px;
+  background: rgba(255, 252, 246, 0.9);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.session-form input:focus {
+  border-color: #3c7c7f;
+  box-shadow: 0 0 0 3px rgba(60, 124, 127, 0.13);
+}
+
+.session-form .btn {
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+}
+
+.session-error {
+  width: 100%;
+  margin: 0 0 12px !important;
+  padding: 10px 12px;
+  border: 1px solid #ebc9c1;
+  border-radius: 10px;
+  color: #9a3f32 !important;
+  font-size: 12.5px !important;
+  line-height: 1.6 !important;
+  text-align: left;
+  white-space: pre-wrap;
+  background: #fff4ef;
+}
+
+.session-hint {
+  margin: 16px 0 0 !important;
+  color: #89958e !important;
+  font-size: 11.5px !important;
+  line-height: 1.7 !important;
+  text-align: left;
 }
 
 .boot-loader {

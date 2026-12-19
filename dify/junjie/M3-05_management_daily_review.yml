@@ -1,0 +1,271 @@
+app:
+  description: 管理端日报汇总:数字一律来自 Python 传的 sql_stats,只做跨日报的语义汇总,不直接写库
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  mode: workflow
+  name: M3-05 管理日报查阅与汇总
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/deepseek:0.0.29@8aff4576395a45520e0637a2c46226c742e188a56ff3b85045357fbe551277d0
+    version: null
+kind: app
+site:
+  chat_color_theme: null
+  chat_color_theme_inverted: false
+  copyright: null
+  custom_disclaimer: ''
+  default_language: zh-Hans
+  description: null
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  input_placeholder: null
+  privacy_policy: null
+  show_workflow_steps: true
+  title: M3-05 管理日报查阅与汇总
+  use_icon_as_answer_icon: false
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload: {}
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: start
+        targetType: llm
+      id: 1797588141925--1797588201969-target
+      source: '1797588141925'
+      sourceHandle: source
+      target: '1797588201969'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: llm
+        targetType: code
+      id: 1797588201969-source-1797646722726-target
+      source: '1797588201969'
+      sourceHandle: source
+      target: '1797646722726'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: code
+        targetType: end
+      id: 1797646722726-source-1797588975984-target
+      source: '1797646722726'
+      sourceHandle: source
+      target: '1797588975984'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        selected: false
+        title: 用户输入
+        type: start
+        variables:
+        - default: ''
+          hint: ''
+          label: period_type
+          options: []
+          placeholder: ''
+          required: true
+          type: text-input
+          variable: period_type
+        - default: ''
+          hint: ''
+          label: scope_name
+          options: []
+          placeholder: ''
+          required: true
+          type: text-input
+          variable: scope_name
+        - default: ''
+          hint: ''
+          label: date_range
+          options: []
+          placeholder: ''
+          required: true
+          type: text-input
+          variable: date_range
+        - default: ''
+          hint: ''
+          label: reports_json
+          options: []
+          placeholder: ''
+          required: true
+          type: paragraph
+          variable: reports_json
+        - default: ''
+          hint: ''
+          label: unsubmitted_count
+          options: []
+          placeholder: ''
+          required: false
+          type: text-input
+          variable: unsubmitted_count
+      height: 212
+      id: '1797588141925'
+      position:
+        x: 80
+        y: 282
+      positionAbsolute:
+        x: 80
+        y: 282
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4-flash
+          provider: langgenius/deepseek/deepseek
+        model_selector: null
+        prompt_template:
+        - id: 3d81308c-c246-46eb-b828-5ef9ebd7947e
+          role: system
+          text: 你是管理端的日报汇总助手。会给你:统计范围(period_type/scope_name/date_range)、Python 用
+            SQL 算好的统计数字(unsubmitted_count 等)、以及多篇已提交日报的列表 reports_json。要求:1) 引用任何数字(应提交、已提交、未提交、提交率、条数等)必须原样复制输入里给出的数值,严禁自行计数、推算或编造;输入没给的数字就不写。2)
+            只根据 reports_json 的内容归纳,不脑补。3) 只输出一个 JSON 对象,不要解释文字。格式:{"summary":"整体摘要","highlights":["主要进展"],"risks":["问题与风险"],"coordination":["需协调事项"],"follow_ups":["后续关注"]}。某块没内容就给空数组。
+        - id: cd4d2a9a-2603-4c1d-b58e-4e35327aa05c
+          role: user
+          text: 统计周期：{{#1797588141925.period_type#}} 范围：{{#1797588141925.scope_name#}}
+            日期：{{#1797588141925.date_range#}} 未提交人数：{{#1797588141925.unsubmitted_count#}}
+            日报列表：{{#1797588141925.reports_json#}}
+        selected: false
+        title: LLM
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1797588201969'
+      position:
+        x: 382
+        y: 282
+      positionAbsolute:
+        x: 382
+        y: 282
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        outputs:
+        - value_selector:
+          - '1797646722726'
+          - normalized_json
+          value_type: string
+          variable: summary_report
+        selected: true
+        title: 输出
+        type: end
+      height: 87
+      id: '1797588975984'
+      position:
+        x: 983
+        y: 282
+      positionAbsolute:
+        x: 983
+        y: 282
+      selected: true
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        code: "import json\nSTR_FIELDS = ('summary',)\nLIST_FIELDS = ('highlights',\
+          \ 'risks', 'coordination', 'follow_ups')\nOBJECT_FIELDS = {}\ndef main(arg1:\
+          \ str) -> dict:\n    text = str(arg1 or '')\n    low = text.lower()\n  \
+          \  if '</think>' in low:\n        text = text[low.rfind('</think>') + 8:]\n\
+          \    low = text.lower()\n    if '<think>' in low:\n        text = text[low.rfind('<think>')\
+          \ + 7:]\n    text = text.strip()\n    decoder = json.JSONDecoder()\n   \
+          \ obj = None\n    for pos, char in enumerate(text):\n        if char ==\
+          \ '{':\n            try:\n                candidate, _ = decoder.raw_decode(text[pos:])\n\
+          \                if isinstance(candidate, dict):\n                    obj\
+          \ = candidate\n                    break\n            except ValueError:\n\
+          \                pass\n    if obj is None:\n        raise ValueError('LLM\
+          \ output does not contain a JSON object')\n    out = {}\n    for key in\
+          \ STR_FIELDS:\n        value = obj.get(key, '')\n        if not isinstance(value,\
+          \ str):\n            raise TypeError(key + ' must be a string')\n      \
+          \  out[key] = value\n    for key in LIST_FIELDS:\n        value = obj.get(key,\
+          \ [])\n        if not isinstance(value, list) or any(not isinstance(item,\
+          \ str) for item in value):\n            raise TypeError(key + ' must be\
+          \ a list of strings')\n        out[key] = value\n    for key, fields in\
+          \ OBJECT_FIELDS.items():\n        value = obj.get(key, [])\n        if not\
+          \ isinstance(value, list):\n            raise TypeError(key + ' must be\
+          \ a list of objects')\n        rows = []\n        for item in value:\n \
+          \           if not isinstance(item, dict):\n                raise TypeError(key\
+          \ + ' items must be objects')\n            row = {}\n            for field\
+          \ in fields:\n                cell = item.get(field, '')\n             \
+          \   if not isinstance(cell, str):\n                    raise TypeError(field\
+          \ + ' must be a string')\n                row[field] = cell\n          \
+          \  rows.append(row)\n        out[key] = rows\n    return {'normalized_json':\
+          \ json.dumps(out, ensure_ascii=False, separators=(',', ':'))}"
+        code_language: python3
+        outputs:
+          normalized_json:
+            children: null
+            type: string
+        selected: false
+        title: 代码执行
+        type: code
+        variables:
+        - value_selector:
+          - '1797588201969'
+          - text
+          value_type: string
+          variable: arg1
+      height: 51
+      id: '1797646722726'
+      position:
+        x: 683
+        y: 282
+      positionAbsolute:
+        x: 683
+        y: 282
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    viewport:
+      x: -149.48956412005865
+      y: 111.04934272423262
+      zoom: 0.5743491774985173
+  rag_pipeline_variables: []
