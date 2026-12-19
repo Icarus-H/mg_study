@@ -31,6 +31,12 @@ class TextInputRequest(BaseModel):
     source_type: Literal["text", "manual"] = "text"
     operator_id: str | None = None
     auto_extract: bool = True
+    # M1-03 二期：抽取落库时自动绑定证据主体（均可选，缺省按会话/联系方式解析）
+    visitor_session_id: str | None = None
+    contact_info: str | None = None
+    source_channel: str | None = None
+    subject_type: Literal["potential", "formal"] | None = None
+    subject_id: int | None = None
 
 
 class VoiceInputData(BaseModel):
@@ -57,6 +63,11 @@ class ImportRecordRequest(BaseModel):
     record: dict[str, Any] = Field(description="已解析好的 record 字典，如 {\"姓名\":\"李雷\",\"手机号\":\"13800000000\"}")
     operator_id: str | None = None
     auto_extract: bool = True
+    visitor_session_id: str | None = None
+    contact_info: str | None = None
+    source_channel: str | None = None
+    subject_type: Literal["potential", "formal"] | None = None
+    subject_id: int | None = None
 
 
 class ExcelRowItem(BaseModel):

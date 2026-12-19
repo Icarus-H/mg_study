@@ -1,0 +1,76 @@
+{
+  "rule_name": "新加坡国际本硕升学计划规则 v1.0",
+  "match_prompt": "依据《新加坡国际本硕升学计划》用户画像规则，按年龄与学历匹配入学通道：2+2 定向培养本科班 / 0.5或1+2 定向培养本科班 / 6+6·9+6 酒店运营·航空运营大专就业班 / 一年制专升本 / 一年制本升硕。硬条件不满足即判定不符合；英语、经济基础等为软条件，不硬性拦截。",
+  "priority": 10,
+  "rule_content": {
+    "schema_version": 2,
+    "product_line": "新加坡国际本硕升学计划",
+    "rule_version": "1.0.0",
+    "tracks": [
+      {
+        "id": "sg_2plus2",
+        "name": "2+2 新加坡定向培养本科班（含 2+2+1 本硕连读）",
+        "conditions": [
+          {"field": "age", "op": "between", "value": [14, 16]},
+          {"field": "education", "op": "in", "value": ["junior_high_graduated"]}
+        ],
+        "sub_projects": ["2+2新加坡定向培养本科班", "2+2+1本硕连读"]
+      },
+      {
+        "id": "sg_05plus2",
+        "name": "0.5/1+2 新加坡定向培养本科班（含 0.5/1+2+1 本硕连读）",
+        "conditions": [
+          {"field": "age", "op": "between", "value": [16, 19]},
+          {"field": "education", "op": "in", "value": ["senior_high_grade2", "senior_high_graduated", "vocational_graduated"]}
+        ],
+        "sub_projects": ["0.5/1+2新加坡定向培养本科班", "0.5/1+2+1本硕连读"]
+      },
+      {
+        "id": "sg_66_96",
+        "name": "6+6 / 9+6 酒店运营·航空运营大专就业班",
+        "conditions": [
+          {"field": "age", "op": "gte", "value": 17},
+          {"field": "education", "op": "in", "value": ["vocational_student", "vocational_graduated"]}
+        ],
+        "sub_projects": ["6+6酒店运营大专就业班", "9+6航空运营大专就业班"]
+      },
+      {
+        "id": "sg_topup",
+        "name": "一年制专升本",
+        "conditions": [
+          {"field": "education", "op": "in", "value": ["college_graduated"]}
+        ],
+        "sub_projects": ["一年制专升本"]
+      },
+      {
+        "id": "sg_master",
+        "name": "一年制本升硕",
+        "conditions": [
+          {"field": "education", "op": "in", "value": ["bachelor_graduated"]}
+        ],
+        "sub_projects": ["一年制本升硕"]
+      }
+    ],
+    "soft_conditions": [
+      {"dimension": "economic_base", "min_score": 0.4, "prompt": "四年学费约 30-31 万、0.5/1+2 约 25-26 万，适合中等及以上收入家庭，请确认预算与家庭收入"},
+      {"dimension": "english_ability", "min_score": 0.4, "prompt": "入学需英语笔试与英文面试，英语薄弱者可先读语言再转入，请确认英语基础"},
+      {"dimension": "abroad_intent", "min_score": 0.5, "prompt": "确认留学意愿是否明确"},
+      {"dimension": "urgency", "min_score": 0.3, "prompt": "确认计划入学时间"},
+      {"dimension": "time_sensitivity", "min_score": 0.3, "prompt": "确认对学制时长、拿证速度的在意程度"}
+    ],
+    "score_model": {
+      "dimensions": [
+        {"key": "abroad_intent", "weight": 0.25},
+        {"key": "economic_base", "weight": 0.20},
+        {"key": "english_ability", "weight": 0.15},
+        {"key": "degree_upgrade", "weight": 0.15},
+        {"key": "urgency", "weight": 0.10},
+        {"key": "family_support", "weight": 0.10},
+        {"key": "time_sensitivity", "weight": 0.05}
+      ],
+      "min_coverage": 0.5,
+      "confidence_floor": 0.6,
+      "tier_thresholds": {"high": 80, "medium": 60}
+    }
+  }
+}

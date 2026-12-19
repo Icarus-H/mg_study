@@ -117,6 +117,8 @@ class WriteOpsService:
         self.audit_service = audit_service
         self.registry = registry or build_default_registry()
         self._db_ready = False
+        if getattr(audit_service, "db", None) is None:
+            audit_service.db = db
 
     # ---------- 对外方法 ----------
     def catalog(self) -> list[dict[str, Any]]:
@@ -389,6 +391,8 @@ class WriteOpsService:
             # 审计通过 → 执行写库
             try:
                 result = action.apply(session, plan, operator)
+                if log.target_id is None:
+                    log.target_id = _int_or_none(action.resolve_target_id(result))
             except WriteOpsError as exc:
                 session.rollback()
                 data = self._mark_failed(log.request_id, exc.message, "execute_failed", req.operator_id, code=exc.code)
@@ -721,17 +725,37 @@ class WriteOpsService:
         params: dict[str, Any],
         user_confirmation: str,
     ) -> dict[str, Any]:
+        scope = plan.scope or [
+            {
+                "table": plan.target_table,
+                "target_id": plan.target_id,
+                "purpose": plan.summary,
+            }
+        ]
+        audit_params = plan.metadata.get("resolved_params")
+        if not isinstance(audit_params, dict):
+            audit_params = params
         return {
             "request_id": log.request_id,
             "operation_kind": log.operation_kind or "normal",
             "compensate_of_request_id": log.compensate_of_request_id,
             "title": log.title,
             "summary": plan.summary,
+            "target_table": plan.target_table,
+            "target_id": plan.target_id,
             "target_label": plan.target_label,
+            "scope": scope,
+            "permission_check": plan.metadata.get("permission_check", ""),
+            "confirmation": {
+                "operator_id": log.operator_id,
+                "operator_role": log.operator_role,
+                "confirm_turn_id": log.confirm_turn_id,
+                "confirmed_at": _iso(log.update_time),
+            },
             "changes": plan.changes,
             "before": plan.before,
             "after": plan.after,
-            "params": params,
+            "params": audit_params,
             "reason": log.reason or "",
             "user_input": log.user_message or "",
             "user_confirmation": user_confirmation or "",

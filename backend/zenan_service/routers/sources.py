@@ -21,6 +21,29 @@ from backend.zenan_service.errors import ValidationFailed
 router = APIRouter(prefix="/api/zenan/sources", tags=["sources"])
 
 
+def _subject_meta(
+    *,
+    visitor_session_id: str | None = None,
+    contact_info: str | None = None,
+    source_channel: str | None = None,
+    subject_type: str | None = None,
+    subject_id: int | None = None,
+) -> dict:
+    """把可选的主体标识写入 parse_result.meta，供 M1-03 自动证据写入使用。"""
+    meta: dict = {}
+    if visitor_session_id and str(visitor_session_id).strip():
+        meta["visitor_session_id"] = str(visitor_session_id).strip()
+    if contact_info and str(contact_info).strip():
+        meta["contact_info"] = str(contact_info).strip()
+    if source_channel and str(source_channel).strip():
+        meta["source_channel"] = str(source_channel).strip()
+    if subject_type:
+        meta["subject_type"] = subject_type
+    if subject_id is not None:
+        meta["subject_id"] = int(subject_id)
+    return meta
+
+
 def _read_upload(file: UploadFile, max_bytes: int) -> bytes:
     content = file.file.read(max_bytes + 1)
     if len(content) > max_bytes:
@@ -62,6 +85,13 @@ def input_text(payload: TextInputRequest, request: Request):
         payload.content,
         source_type=payload.source_type,
         operator_id=payload.operator_id,
+        extra_meta=_subject_meta(
+            visitor_session_id=payload.visitor_session_id,
+            contact_info=payload.contact_info,
+            source_channel=payload.source_channel,
+            subject_type=payload.subject_type,
+            subject_id=payload.subject_id,
+        ),
     )
     if payload.auto_extract:
         data = _auto_extract(request, data, payload.operator_id)
@@ -74,11 +104,27 @@ def input_voice(
     file: UploadFile = File(...),
     operator_id: str | None = Form(None),
     auto_extract: bool = Form(True),
+    visitor_session_id: str | None = Form(None),
+    contact_info: str | None = Form(None),
+    source_channel: str | None = Form(None),
+    subject_type: str | None = Form(None),
+    subject_id: int | None = Form(None),
 ):
     service = request.app.state.source_service
     settings = request.app.state.settings
     content = _read_upload(file, settings.max_audio_bytes)
-    data = service.ingest_voice(content, file.filename, operator_id=operator_id)
+    data = service.ingest_voice(
+        content,
+        file.filename,
+        operator_id=operator_id,
+        extra_meta=_subject_meta(
+            visitor_session_id=visitor_session_id,
+            contact_info=contact_info,
+            source_channel=source_channel,
+            subject_type=subject_type,
+            subject_id=subject_id,
+        ),
+    )
     if auto_extract:
         data = _auto_extract(request, data, operator_id)
     return {"code": 0, "message": "ok", "data": data}
@@ -90,16 +136,32 @@ def input_file(
     file: UploadFile = File(...),
     operator_id: str | None = Form(None),
     auto_extract: bool = Form(True),
+    visitor_session_id: str | None = Form(None),
+    contact_info: str | None = Form(None),
+    source_channel: str | None = Form(None),
+    subject_type: str | None = Form(None),
+    subject_id: int | None = Form(None),
 ):
     """上传 txt/md/docx/pdf 返回单条 source；上传 xlsx/csv 每行落一条 source 返回 items。"""
     service = request.app.state.source_service
     settings = request.app.state.settings
     content = _read_upload(file, settings.max_upload_bytes)
     name = (file.filename or "").lower()
+    extra_meta = _subject_meta(
+        visitor_session_id=visitor_session_id,
+        contact_info=contact_info,
+        source_channel=source_channel,
+        subject_type=subject_type,
+        subject_id=subject_id,
+    )
     if name.endswith(".xlsx") or name.endswith(".csv"):
-        data = service.ingest_spreadsheet(content, file.filename, operator_id=operator_id)
+        data = service.ingest_spreadsheet(
+            content, file.filename, operator_id=operator_id, extra_meta=extra_meta
+        )
         return {"code": 0, "message": "ok", "data": data}
-    data = service.ingest_document(content, file.filename, operator_id=operator_id)
+    data = service.ingest_document(
+        content, file.filename, operator_id=operator_id, extra_meta=extra_meta
+    )
     if auto_extract:
         data = _auto_extract(request, data, operator_id)
     return {"code": 0, "message": "ok", "data": data}
@@ -108,7 +170,17 @@ def input_file(
 @router.post("/import", response_model=SourceEnvelope)
 def input_import(payload: ImportRecordRequest, request: Request):
     service = request.app.state.source_service
-    data = service.ingest_import_row(payload.record, operator_id=payload.operator_id)
+    data = service.ingest_import_row(
+        payload.record,
+        operator_id=payload.operator_id,
+        extra_meta=_subject_meta(
+            visitor_session_id=payload.visitor_session_id,
+            contact_info=payload.contact_info,
+            source_channel=payload.source_channel,
+            subject_type=payload.subject_type,
+            subject_id=payload.subject_id,
+        ),
+    )
     if payload.auto_extract:
         data = _auto_extract(request, data, payload.operator_id)
     return {"code": 0, "message": "ok", "data": data}

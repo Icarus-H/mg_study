@@ -76,6 +76,9 @@ class WritePlan:
     reversible: bool = False
     warnings: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
+    # 本次操作声明要写的全部（表, 目标行, 目的）；多表操作必须逐表申报，
+    # 审计模型据此核对 summary/changes 与实际写入范围，防止未申报的跨表写入。
+    scope: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.target_id is not None:
@@ -119,6 +122,7 @@ def plan_fingerprint(plan: WritePlan) -> str:
         "action_type": plan.action_type,
         "requires_reason": bool(plan.requires_reason),
         "reversible": bool(plan.reversible),
+        "scope": plan.scope,
     }
     text = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -139,6 +143,18 @@ def validate_plan(plan: WritePlan) -> None:
         raise ValidationFailed(f"写操作预案 action_type 非法：{plan.action_type}")
     if not plan.summary:
         raise ValidationFailed("写操作预案缺少 summary")
+    if not isinstance(plan.scope, list):
+        raise ValidationFailed("写操作预案 scope 必须是数组")
+    for item in plan.scope:
+        if not isinstance(item, dict):
+            raise ValidationFailed("写操作预案 scope 每项必须是对象")
+        if not str(item.get("table") or "").strip():
+            raise ValidationFailed("写操作预案 scope 每项缺少 table")
+        target_id = item.get("target_id")
+        if target_id is None or str(target_id).strip() == "":
+            raise ValidationFailed("写操作预案 scope 每项缺少 target_id")
+        if not str(item.get("purpose") or "").strip():
+            raise ValidationFailed("写操作预案 scope 每项缺少 purpose")
 
 
 class WriteAction(ABC):
@@ -164,6 +180,10 @@ class WriteAction(ABC):
     @abstractmethod
     def apply(self, session: Session, plan: WritePlan, operator: OperatorContext) -> dict[str, Any]:
         """在调用方事务内执行写库，不 commit；返回值会写入 result_json。"""
+
+    def resolve_target_id(self, result: dict[str, Any]) -> Any:
+        """执行后从结果中解析新建目标的主键（默认无，适合 create 类 Action）。"""
+        return None
 
     def build_compensate_plan(
         self,

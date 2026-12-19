@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -17,6 +18,7 @@ from backend.zenan_service.services.masking import mask_payload, mask_string
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DSL_PATH = REPO_ROOT / "dify" / "zenan" / "EX-01_audit_review.yml"
+_TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="zenan_audit_test_"))
 
 
 def make_settings(**overrides) -> Settings:
@@ -25,6 +27,8 @@ def make_settings(**overrides) -> Settings:
         audit_model_name="deepseek-v4-flash",
         dify_base_url="http://dify.local/v1",
         dify_api_key="app-test",
+        database_url=f"sqlite:///{(_TEST_DATA_DIR / 'audit_test.db').as_posix()}",
+        data_dir=_TEST_DATA_DIR,
     )
     base.update(overrides)
     return Settings(**base)
@@ -348,6 +352,61 @@ def test_api_approved_endpoint():
     assert body["data"]["latency_ms"] >= 0
 
 
+def test_evaluate_persists_ai_audit_log():
+    from backend.zenan_service.db import Database
+    from backend.zenan_service.models import AiAuditLog
+
+    settings = make_settings()
+    db = Database(settings)
+    client = FakeClient(ok_result())
+    service = AuditService(settings, client, audit_model=settings.audit_model_name, db=db)
+    outcome = service.evaluate(AuditRequest(**make_request()))
+    assert outcome.data.audit_log_id is not None
+
+    session = db.session()
+    try:
+        row = session.get(AiAuditLog, outcome.data.audit_log_id)
+        assert row is not None
+        assert row.module_name == "M1_profile"
+        assert row.action_type == "db_write"
+        assert row.primary_model == "qwen-plus"
+        assert row.audit_model == "deepseek-v4-flash"
+        assert row.audit_status == "approved"
+        assert row.audit_reason == "校验通过"
+        snapshot = row.payload_snapshot
+        if isinstance(snapshot, str):
+            snapshot = json.loads(snapshot)
+        assert snapshot["request_id"] == "req-001"
+        assert "13812345678" not in json.dumps(snapshot, ensure_ascii=False)
+        assert "138****5678" in json.dumps(snapshot, ensure_ascii=False)
+    finally:
+        session.close()
+        db.close()
+
+
+def test_rejected_evaluate_still_persists_log():
+    from backend.zenan_service.db import Database
+    from backend.zenan_service.models import AiAuditLog
+
+    settings = make_settings()
+    db = Database(settings)
+    service = AuditService(settings, FakeClient(ok_result()), audit_model=settings.audit_model_name, db=db)
+    outcome = service.evaluate(AuditRequest(**make_request(primary_model="deepseek-v4-flash")))
+    assert outcome.data.audit_log_id is not None
+    session = db.session()
+    try:
+        row = session.get(AiAuditLog, outcome.data.audit_log_id)
+        assert row is not None
+        assert row.audit_status == "rejected"
+        snapshot = row.payload_snapshot
+        if isinstance(snapshot, str):
+            snapshot = json.loads(snapshot)
+        assert "AUDIT_MODEL_SAME_AS_PRIMARY" in snapshot["violations"]
+    finally:
+        session.close()
+        db.close()
+
+
 def test_api_validation_error_4001():
     settings = make_settings(mock_base_services=True)
     app = create_app(settings)
@@ -434,7 +493,7 @@ def test_dsl_code_nodes_behave():
         json.dumps({"user_input": "hi"}, ensure_ascii=False),
         "退款，特价",
         "ctx",
-        "audit_system_v1",
+        "audit_system_v2",
         "req-1",
     )
     brief = json.loads(brief_out["brief"])

@@ -132,7 +132,7 @@ def test_text_source_and_extract_flow(tmp_path: Path):
     assert src["source_type"] == "text"
     assert src["parse_status"] == "success"
     result = src["parse_result"]
-    assert result["fields_rule"]["phone"]["value"] == "13800138000"
+    assert result["fields_rule"]["phone"]["value"] == "138****8000"
     assert result["fields_rule"]["name"]["value"] == "李雷"
     assert result["fields_rule"]["education"]["value"] == "bachelor_student"
     assert result["fields_rule"]["intended_country"]["value"] == "德国"
@@ -146,7 +146,7 @@ def test_text_source_and_extract_flow(tmp_path: Path):
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
     assert data["meta"]["llm_status"] == "mock"
-    assert data["fields"]["phone"]["value"] == "13800138000"
+    assert data["fields"]["phone"]["value"] == "138****8000"
     assert data["fields"]["phone"]["sources"] == ["rule"]
     assert data["fields"]["name"]["status"] == "extracted"
     assert data["fields"]["email"]["status"] == "missing"
@@ -238,7 +238,7 @@ def test_excel_and_csv_upload_and_parse(tmp_path: Path):
     first = data["items"][0]
     assert first["row_number"] == 2
     assert first["fields"]["name"]["value"] == "张三"
-    assert first["fields"]["phone"]["value"] == "13800138000"
+    assert first["fields"]["phone"]["value"] == "138****8000"
     assert first["fields"]["education"]["value"] == "bachelor_student"
     assert first["fields"]["intended_country"]["value"] == "德国"
 
@@ -256,7 +256,7 @@ def test_excel_and_csv_upload_and_parse(tmp_path: Path):
     assert resp.status_code == 200, resp.text
     results = resp.json()["data"]["results"]
     assert results[0]["row_number"] == 2
-    assert results[0]["fields"]["phone"]["value"] == "13800138000"
+    assert results[0]["fields"]["phone"]["value"] == "138****8000"
     assert results[1]["fields"]["name"]["value"] == "李四"
     assert results[1]["fields"]["education"]["value"] == "college_graduated"
 
@@ -278,7 +278,7 @@ def test_excel_and_csv_upload_and_parse(tmp_path: Path):
     batch = resp.json()["data"]
     assert batch["total"] == 2
     assert batch["results"][0]["meta"]["mode"] == "rule_only"
-    assert batch["results"][0]["fields"]["phone"]["value"] == "13600136000"
+    assert batch["results"][0]["fields"]["phone"]["value"] == "136****6000"
     assert batch["results"][1]["fields"]["budget"]["value"]["min_rmb"] == 50000
 
 
@@ -332,9 +332,9 @@ def test_voice_with_fake_asr_and_errors(tmp_path: Path):
     data = resp.json()["data"]
     assert fake_asr.calls == 1
     assert data["source_type"] == "text"
-    assert data["transcript"] == "姓名：孙十\n手机号：13400134000"
+    assert data["transcript"] == "姓名：孙十\n手机号：134****4000"
     assert data["asr_model"] == "whisper-x"
-    assert data["parse_result"]["fields_rule"]["phone"]["value"] == "13400134000"
+    assert data["parse_result"]["fields_rule"]["phone"]["value"] == "134****4000"
     assert data["parse_result"]["meta"]["input_mode"] == "voice"
 
     # 默认 MOCK 模式下语音未配置 → 503
@@ -441,7 +441,7 @@ def test_auto_extract_writeback_and_compat_aliases(tmp_path: Path):
     # 详情里也能看到写回的抽取结果
     resp = client.get(f"/api/zenan/sources/{data['id']}")
     assert resp.status_code == 200
-    assert resp.json()["data"]["parse_result"]["extraction"]["fields"]["phone"]["value"] == "13300133000"
+    assert resp.json()["data"]["parse_result"]["extraction"]["fields"]["phone"]["value"] == "133****3000"
     # 方案 v2 约定的兼容别名
     resp = client.post("/api/zenan/profile/extract", json={"text": "姓名：郑九\n手机号：13200132000"})
     assert resp.status_code == 200, resp.text

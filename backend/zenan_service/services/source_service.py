@@ -185,7 +185,14 @@ class SourceService:
             return _serialize_source(row)
 
     # ---------- 语音 ----------
-    def ingest_voice(self, content: bytes, filename: str | None, *, operator_id: str | None = None) -> dict[str, Any]:
+    def ingest_voice(
+        self,
+        content: bytes,
+        filename: str | None,
+        *,
+        operator_id: str | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not content:
             raise ValidationFailed("音频文件为空")
         if len(content) > max(self.settings.max_audio_bytes, 1):
@@ -266,16 +273,15 @@ class SourceService:
 
         parsed = parse_text(transcript)
         rule_fields = self._rule_fields(parsed.text, parsed.segments)
-        parse_result = build_parse_result(
-            parsed,
-            rule_fields,
-            extra_meta={
-                "input_mode": "voice",
-                "file_name": name,
-                "transcript": transcript,
-                "asr": {"model": asr.model, "language": asr.language, "latency_ms": asr.latency_ms},
-            },
-        )
+        meta = {
+            "input_mode": "voice",
+            "file_name": name,
+            "transcript": transcript,
+            "asr": {"model": asr.model, "language": asr.language, "latency_ms": asr.latency_ms},
+        }
+        if extra_meta:
+            meta.update(extra_meta)
+        parse_result = build_parse_result(parsed, rule_fields, extra_meta=meta)
         row = CustomerSource(
             source_type="text",
             raw_content=transcript,
@@ -296,7 +302,14 @@ class SourceService:
         return data
 
     # ---------- 文档（txt/md/docx/pdf） ----------
-    def ingest_document(self, content: bytes, filename: str | None, *, operator_id: str | None = None) -> dict[str, Any]:
+    def ingest_document(
+        self,
+        content: bytes,
+        filename: str | None,
+        *,
+        operator_id: str | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not content:
             raise ValidationFailed("文件内容为空")
         if len(content) > max(self.settings.max_upload_bytes, 1):
@@ -310,7 +323,10 @@ class SourceService:
         try:
             parsed = parse_document(content, name)
             rule_fields = self._rule_fields(parsed.text, parsed.segments, parsed.record)
-            parse_result = build_parse_result(parsed, rule_fields, extra_meta={"file_name": name, "file_format": ext.lstrip(".")})
+            meta = {"file_name": name, "file_format": ext.lstrip(".")}
+            if extra_meta:
+                meta.update(extra_meta)
+            parse_result = build_parse_result(parsed, rule_fields, extra_meta=meta)
         except ParseError as exc:
             row = CustomerSource(
                 source_type=source_type,
@@ -340,7 +356,14 @@ class SourceService:
             return _serialize_source(row)
 
     # ---------- 表格（excel / csv） ----------
-    def ingest_spreadsheet(self, content: bytes, filename: str | None, *, operator_id: str | None = None) -> dict[str, Any]:
+    def ingest_spreadsheet(
+        self,
+        content: bytes,
+        filename: str | None,
+        *,
+        operator_id: str | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not content:
             raise ValidationFailed("表格文件内容为空")
         if len(content) > max(self.settings.max_upload_bytes, 1):
@@ -362,17 +385,16 @@ class SourceService:
             except ParseError:
                 continue
             rule_fields = self._rule_fields(parsed.text, parsed.segments, parsed.record)
-            parse_result = build_parse_result(
-                parsed,
-                rule_fields,
-                extra_meta={
-                    "input_mode": "excel",
-                    "file_name": name,
-                    "file_format": data.meta.get("format"),
-                    "row_number": row.row_number,
-                    "headers": data.headers,
-                },
-            )
+            meta = {
+                "input_mode": "excel",
+                "file_name": name,
+                "file_format": data.meta.get("format"),
+                "row_number": row.row_number,
+                "headers": data.headers,
+            }
+            if extra_meta:
+                meta.update(extra_meta)
+            parse_result = build_parse_result(parsed, rule_fields, extra_meta=meta)
             row_obj = CustomerSource(
                 source_type="excel",
                 raw_content=parsed.text,
@@ -404,7 +426,13 @@ class SourceService:
         return {"source_type": "excel", "total": len(items), "items": items}
 
     # ---------- 导入 record ----------
-    def ingest_import_row(self, record: dict[str, Any], *, operator_id: str | None = None) -> dict[str, Any]:
+    def ingest_import_row(
+        self,
+        record: dict[str, Any],
+        *,
+        operator_id: str | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not isinstance(record, dict) or not any(str(v).strip() for v in record.values() if v is not None):
             raise ValidationFailed("record 不能为空")
         op_id = _parse_operator_id(operator_id)
@@ -417,10 +445,13 @@ class SourceService:
             segments.append(Segment(index=len(segments), text=line, col=str(col)))
             lines.append(line)
         text = "\n".join(lines)
+        meta = {"format": "record", "input_mode": "import", "headers": list(record.keys())}
+        if extra_meta:
+            meta.update(extra_meta)
         parsed = ParsedDocument(
             text=text,
             segments=segments,
-            meta={"format": "record", "input_mode": "import", "headers": list(record.keys())},
+            meta=meta,
             record={str(k): v for k, v in record.items() if v is not None and str(v).strip()},
         )
         rule_fields = self._rule_fields(parsed.text, parsed.segments, parsed.record)
@@ -464,6 +495,17 @@ class SourceService:
                 raise NotFoundError("来源记录不存在")
             result = dict(row.parse_result or {})
             result["extraction"] = extraction
+            row.parse_result = result
+            # M1-03 二期 2A：抽取落库同事务自动追加证据并回写画像缓存（不弹确认、不调审计）
+            from backend.zenan_service.services.profile_evidence_service import (
+                append_evidence_from_source,
+            )
+
+            evidence_sync = append_evidence_from_source(
+                session, row, extraction, operator_id=row.operator_id
+            )
+            result = dict(row.parse_result or {})
+            result["evidence_sync"] = evidence_sync
             row.parse_result = result
             session.commit()
             session.refresh(row)

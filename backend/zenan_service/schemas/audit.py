@@ -34,6 +34,6 @@ class AuditData(BaseModel):
     confidence: float | None = None
     latency_ms: int = 0
     request_id: str | None = None
-    prompt_version: str = "audit_system_v1"
+    prompt_version: str = "audit_system_v2"
     truncated: bool = False
     audit_log_id: int | None = None

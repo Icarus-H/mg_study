@@ -73,7 +73,7 @@ class Settings:
     audit_model_name: str = "deepseek-v4-flash"
     audit_timeout_seconds: float = 20.0
     audit_confidence_threshold: float = 0.85
-    audit_prompt_version: str = "audit_system_v1"
+    audit_prompt_version: str = "audit_system_v2"
     payload_max_chars: int = 20000
     context_max_chars: int = 8000
 
@@ -91,6 +91,19 @@ class Settings:
     asr_timeout_seconds: float = 60.0
     max_upload_bytes: int = 5242880
     max_audio_bytes: int = 10485760
+
+    # M1-05 自然语言规则修改（Dify 工作流：把修改指令转成结构化规则）
+    rule_edit_app_name: str = "EX-04_rule_edit"
+    rule_edit_api_key: str = ""
+    rule_edit_timeout_seconds: float = 30.0
+
+    # M1-06 推荐理由润色（Dify 工作流：只润色规则级推荐理由，不给模型看内部维度/权重口径）
+    report_polish_app_name: str = "EX-05_report_polish"
+    report_polish_api_key: str = ""
+    report_polish_timeout_seconds: float = 30.0
+
+    # M1-08 数据脱敏与合规：额外敏感字段名（逗号分隔，兼容其他服务/团队字段）
+    pii_extra_fields: str = ""
 
     @property
     def dify_base_url_normalized(self) -> str:
@@ -133,7 +146,7 @@ class Settings:
             audit_confidence_threshold=min(
                 max(_env_float("ZENAN_AUDIT_CONFIDENCE_THRESHOLD", 0.85), 0.0), 1.0
             ),
-            audit_prompt_version=_env_str("ZENAN_AUDIT_PROMPT_VERSION", "audit_system_v1"),
+            audit_prompt_version=_env_str("ZENAN_AUDIT_PROMPT_VERSION", "audit_system_v2"),
             payload_max_chars=_env_int("ZENAN_AUDIT_PAYLOAD_MAX_CHARS", 20000),
             context_max_chars=_env_int("ZENAN_AUDIT_CONTEXT_MAX_CHARS", 8000),
             write_confirm_ttl_seconds=max(_env_int("ZENAN_WRITE_CONFIRM_TTL_SECONDS", 600), 10),
@@ -147,4 +160,13 @@ class Settings:
             asr_timeout_seconds=max(_env_float("ZENAN_ASR_TIMEOUT_SECONDS", 60.0), 1.0),
             max_upload_bytes=max(_env_int("ZENAN_MAX_UPLOAD_BYTES", 5242880), 1),
             max_audio_bytes=max(_env_int("ZENAN_MAX_AUDIO_BYTES", 10485760), 1),
+            rule_edit_app_name=_env_str("ZENAN_RULE_EDIT_APP_NAME", "EX-04_rule_edit"),
+            rule_edit_api_key=_env_str("DIFY_API_KEY_ZENAN_RULE_EDIT"),
+            rule_edit_timeout_seconds=max(_env_float("ZENAN_RULE_EDIT_TIMEOUT_SECONDS", 30.0), 1.0),
+            report_polish_app_name=_env_str("ZENAN_REPORT_POLISH_APP_NAME", "EX-05_report_polish"),
+            report_polish_api_key=_env_str("DIFY_API_KEY_ZENAN_REPORT_POLISH"),
+            report_polish_timeout_seconds=max(
+                _env_float("ZENAN_REPORT_POLISH_TIMEOUT_SECONDS", 30.0), 1.0
+            ),
+            pii_extra_fields=_env_str("ZENAN_PII_EXTRA_FIELDS", ""),
         )
