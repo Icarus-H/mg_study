@@ -1,0 +1,16 @@
+<view class="consult">
+<view class="line"><picker range="{{sessions}}" range-key="label" bindchange="switchSession" disabled="{{busy}}">历史咨询 ▾</picker><button size="mini" bindtap="create" disabled="{{busy}}">新咨询</button></view>
+<view wx:if="{{error}}" class="error" bindtap="reset">{{error}} · 重试</view>
+<scroll-view class="log" scroll-y scroll-into-view="{{anchor}}">
+<view wx:if="{{!items.length}}" class="hint">{{sid?'想去哪里留学？可以问项目、申请条件和费用。':'点击新咨询，开始与顾问对话。'}}</view>
+<view wx:for="{{items}}" wx:key="id" id="m{{item.id}}" class="msg {{item.role}}"><text>{{item.role==='user'?'我':item.role==='human'?'人工顾问':'咨询助手'}}</text><view>{{item.content}}</view><text wx:if="{{item.citation}}">{{item.citation}}</text></view>
+</scroll-view>
+<view wx:if="{{active}}" class="compose">
+<textarea value="{{text}}" bindinput="input" data-key="text" maxlength="3500" placeholder="请填写咨询问题" auto-height />
+<view class="line"><button size="mini" bindtap="close" disabled="{{busy}}">结束</button><button size="mini" data-transfer="1" bindtap="send" disabled="{{busy}}">转人工</button><button class="send" size="mini" bindtap="send" disabled="{{busy}}">发送</button></view></view>
+<view wx:elif="{{sid ? !rated : false}}" class="compose">满意度 {{stars}} 星
+<slider min="1" max="5" step="1" value="{{stars}}" bindchange="input" data-key="stars"/>
+<radio-group class="line" bindchange="input" data-key="resolved"><label><radio value="yes" checked/>已解决</label><label><radio value="partial"/>部分解决</label><label><radio value="no"/>未解决</label></radio-group>
+<input value="{{feedback}}" bindinput="input" data-key="feedback" maxlength="500" placeholder="留言（选填）"/><button bindtap="rating" disabled="{{busy}}">提交评价</button></view>
+<view wx:elif="{{rated}}" class="hint">感谢评价 · {{rated}} 星</view>
+</view>

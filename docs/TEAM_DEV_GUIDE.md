@@ -14,7 +14,7 @@
 4. **智能报告（派生汇总层）**：统一界面按权限控制可见内容（管理员看全部、老师看部分）。
 
 ### 会议拍板的 6 条架构红线（不可违背）
-1. **权限模型 = “隐藏接口”而非“拒绝访问”**：不同身份只展示可用功能，不提示“无权访问”，让用户感知不到缺失。
+1. **权限模型 = “隐藏接口”而非“拒绝访问”**：后端统一下发 `visible_modules` 与 `capabilities`，前端按权限动态渲染可用模块与操作按钮，不渲染无权条目、不提示“无权访问”，越权路由静默回落，让用户感知不到缺失。
 2. **官网 vs 内部系统隔离**：官网（潜在客户/学生入口）与内部员工管理系统分开路由/独立部署（可通过网关/反代按路径或域名分发），老师不从官网进入。
 3. **画像“双不可见”与两套存储**：用户画像对客户不可见（可放演示性五维图）、对销售也不可见原始打分（仅推送结论性文字与匹配度）；潜在客户画像与正式客户画像分表存储。
 4. **写库前必过审计 LLM**：所有 AI 自动写库操作必须经过**独立审计模型（与主模型不同）**校验通过后再落库，并记录 `ai_audit_log`。
@@ -141,6 +141,11 @@ junqin:8001  zenan:8002  lvqing:8003  wenhao:8004  junjie:8005  qimei:8006
 
    > **并行开发铁律（Mock 降级）**：各业务方在调用下方跨组基类接口时，**必须在各自的客户端调用代码中实现 `MOCK_BASE_SERVICES=true` 降级分支**——当对方服务尚未启动或连接超时时，自动返回下方约定的 Mock JSON 并打印 `[MOCK]` 日志，确保单模块独立开发时不互相阻塞。
 
+   - **统一身份与上下文校验（负责人：`junqin:8001`，调用方：全员）**：
+     - 接口：`POST /api/junqin/auth/verify-context`（公共 Python 客户端见 `backend/shared/auth_client.py`，可复用 Dify 工具见 `dify/junqin/M0-05_auth_verify_tool.yml`）
+     - 请求体：`{"session_token": "...", "required_permission": "leave.approve", "include_profile": true}`
+     - 响应体（及 Mock 默认值）：`{"code": 0, "message": "ok", "data": {"valid": true, "authorized": true, "identity": {"user_id": 5, "student_id": 1, "real_name": "张明宇", "role_code": "student"}, "basic_profile": {"student_no": "SG2026001", "abroad_country": "新加坡"}, "profile_summary": {}, "visible_modules": ["leave", "feedback", "scores", "chat", "M4"], "capabilities": ["leave.create", "leave.view"]}}`
+     - 实现要求：`junqin` 维护身份、脱敏基础档案与安全摘要（严格隔离心理预警与客户评分，遵循双不可见）；队友通过 `backend/shared/auth_client.py` 的 `verify_context`/`require_context` 或 Dify `junqin_auth_verify` 工具复用，支持 `MOCK_BASE_SERVICES=true` 降级并在各自 FastAPI 服务端二次执行行级范围校验。
    - **审计 LLM 与 AI 日志（负责人：`junjie:8005`，调用方：`zenan` / `junqin` / `qimei` / `lvqing`）**：
      - 接口：`POST /api/junjie/audit/check`
      - 请求体：`{"module_name": "M1_profile", "operator_id": 4, "action_type": "db_write", "target_table": "customer_profile", "primary_model": "qwen-plus", "payload": {...}}`

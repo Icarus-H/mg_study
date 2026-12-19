@@ -1,0 +1,148 @@
+app:
+  name: M2-13 多渠道客服接待 · 文浩
+  mode: advanced-chat
+  icon: '💬'
+  icon_background: '#E0F2FE'
+  description: PC、H5、小程序、公众号共用接待入口。复用业务会话、公开知识与人工队列。无业务凭据时仅预览。
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables:
+    - id: 03143562-5e83-467a-a4cb-63d2221e7213
+      name: WENHAO_CHATFLOW_KEY
+      description: 仅限客服回调，业务签名密钥保留在 FastAPI
+      selector: [env, WENHAO_CHATFLOW_KEY]
+      value: ''
+      value_type: secret
+  features:
+    file_upload: {enabled: false}
+    opening_statement: '你好，可以告诉我想了解的国家和项目。需要人工协助时，请在原咨询页点击转人工。'
+    retriever_resource: {enabled: false}
+    sensitive_word_avoidance: {enabled: false}
+    speech_to_text: {enabled: false}
+    suggested_questions: ['德国公立大学学费政策', '如何转人工？']
+    suggested_questions_after_answer: {enabled: false}
+    text_to_speech: {enabled: false, language: '', voice: ''}
+  graph:
+    nodes:
+    - id: '21301'
+      type: custom
+      position: {x: 30, y: 240}
+      width: 244
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: start
+        title: 渠道与访客消息
+        desc: 业务系统按消息签发短时凭据
+        variables:
+        - {variable: channel, type: select, label: 来源渠道, options: [pc, h5, mini, wechat], default: pc, required: true, max_length: 16}
+        - {variable: ticket, type: text-input, label: 消息凭据（预览留空）, required: false, max_length: 120, options: []}
+    - id: '21302'
+      type: custom
+      position: {x: 350, y: 240}
+      width: 244
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: if-else
+        title: 是否来自业务会话
+        desc: 预览分支不能发起真实接待
+        cases:
+        - case_id: 'true'
+          id: 'true'
+          logical_operator: and
+          conditions:
+          - id: 7bf47dcb-1130-46fe-87de-d96098fc30c9
+            variable_selector: ['21301', ticket]
+            varType: string
+            comparison_operator: 'not empty'
+            value: ''
+    - id: '21303'
+      type: custom
+      position: {x: 680, y: 100}
+      width: 244
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: http-request
+        title: 验签并查询知识或登记人工接待
+        desc: 按消息编号查原会话，已接待时停止自动答复
+        url: http://host.docker.internal:8000/api/wenhao/chatflow/turns
+        method: post
+        authorization: {type: no-auth}
+        headers: |-
+          Content-Type:application/json
+          X-Service-Key:{{#env.WENHAO_CHATFLOW_KEY#}}
+        params: ''
+        body:
+          type: json
+          data:
+          - key: ''
+            type: text
+            value: '{"ticket":"{{#21301.ticket#}}","channel":"{{#21301.channel#}}"}'
+        timeout: {connect: 5, read: 30, write: 5}
+        ssl_verify: true
+        retry_config: {retry_enabled: false, max_retries: 0, retry_interval: 1000}
+    - id: '21304'
+      type: custom
+      position: {x: 1000, y: 100}
+      width: 244
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: code
+        title: 整理答复和公开引用
+        desc: 不向访客返回内部处理信息
+        code_language: python3
+        variables:
+        - {variable: body, value_selector: ['21303', body]}
+        code: |
+          import json
+
+          def main(body):
+              try:
+                  obj = json.loads(body)
+                  data = obj["data"]
+                  if obj["code"] != 0 or not data["answer"]:
+                      raise ValueError()
+                  source = data.get("citation")
+                  return {"reply": data["answer"] + ("\n依据：" + source if source else "")}
+              except (KeyError, TypeError, ValueError, AttributeError):
+                  return {"reply": "暂时无法核实处理结果，请返回原咨询页刷新。"}
+        outputs:
+          reply: {type: string, children: null}
+    - id: '21305'
+      type: custom
+      position: {x: 1320, y: 100}
+      width: 244
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: answer
+        title: 返回原渠道
+        desc: ''
+        answer: '{{#21304.reply#}}'
+        variables: []
+    - id: '21306'
+      type: custom
+      position: {x: 680, y: 430}
+      width: 244
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: answer
+        title: 未绑定会话 · 操作指引
+        desc: ''
+        answer: '当前为工作室预览。请从网站、小程序或公众号的咨询页发起提问，点击转人工并确认后可在原会话等候回复。本次没有创建待办。'
+        variables: []
+    edges:
+    - {id: 21301-source-21302-target, type: custom, source: '21301', sourceHandle: source, target: '21302', targetHandle: target, data: {isInIteration: false, isInLoop: false, sourceType: start, targetType: if-else}, zIndex: 0}
+    - {id: 21302-true-21303-target, type: custom, source: '21302', sourceHandle: 'true', target: '21303', targetHandle: target, data: {isInIteration: false, isInLoop: false, sourceType: if-else, targetType: http-request}, zIndex: 0}
+    - {id: 21302-false-21306-target, type: custom, source: '21302', sourceHandle: 'false', target: '21306', targetHandle: target, data: {isInIteration: false, isInLoop: false, sourceType: if-else, targetType: answer}, zIndex: 0}
+    - {id: 21303-source-21304-target, type: custom, source: '21303', sourceHandle: source, target: '21304', targetHandle: target, data: {isInIteration: false, isInLoop: false, sourceType: http-request, targetType: code}, zIndex: 0}
+    - {id: 21304-source-21305-target, type: custom, source: '21304', sourceHandle: source, target: '21305', targetHandle: target, data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: answer}, zIndex: 0}
+    viewport: {x: 0, y: 0, zoom: 0.65}

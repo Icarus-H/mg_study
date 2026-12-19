@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>消息与待办 · 留学服务工作台</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="assistant/desk.css" />
+    <script defer src="app.js"></script>
+    <script defer src="assistant/desk.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg
+          width="34"
+          height="34"
+          viewBox="0 0 40 40"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path fill="#83E6CF" d="M2 15 38 3 26 37 18 24Z" />
+          <path fill="#fff" d="M2 15 38 3 15 20Z" />
+          <path stroke="#153d43" stroke-width="2" d="M14 31 15 20 38 3" /></svg
+        >留学服务台
+      </div>
+      <nav></nav>
+      <button id="account">连接工作台</button>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <div id="date"></div>
+          <h1>我的待办</h1>
+        </div>
+        <button id="refresh" title="刷新列表">刷新</button>
+      </header>
+      <div id="tools"></div>
+      <section id="list" aria-live="polite"></section>
+      <footer></footer>
+    </main>
+    <dialog id="panel"></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

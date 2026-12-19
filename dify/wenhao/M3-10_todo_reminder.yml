@@ -1,0 +1,179 @@
+app:
+  name: M3-10 主动待办推送
+  mode: workflow
+  icon: '⏰'
+  icon_background: '#DCF5EF'
+  description: 仅限调度服务调用。preview 只统计，dispatch 按生效规则写入通知队列。
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables:
+    - id: 03143562-5e83-467a-a4cb-63d2221e7231
+      name: WENHAO_REMINDER_KEY
+      description: 导入后填写服务端同名密钥
+      selector: [env, WENHAO_REMINDER_KEY]
+      value: ''
+      value_type: secret
+  features:
+    file_upload: {enabled: false}
+    opening_statement: ''
+    retriever_resource: {enabled: false}
+    sensitive_word_avoidance: {enabled: false}
+    speech_to_text: {enabled: false}
+    suggested_questions: []
+    suggested_questions_after_answer: {enabled: false}
+    text_to_speech: {enabled: false, language: '', voice: ''}
+  graph:
+    nodes:
+    - id: '3101'
+      type: custom
+      position: {x: 30, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: start
+        title: 开始
+        desc: ''
+        variables:
+          - variable: mode
+            label: 执行方式
+            type: select
+            required: true
+            max_length: 16000
+            options: ["preview","dispatch"]
+            default: preview
+          - variable: todo_type
+            label: 待办类型
+            type: select
+            required: true
+            max_length: 16000
+            options: ["all","leave_approval","confirmation","complaint_follow","report_remind","psych_alert","custom"]
+            default: all
+    - id: '3102'
+      type: custom
+      position: {x: 370, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 选择预览或正式执行
+        desc: ''
+        code_language: python3
+        variables:
+          - {variable: mode, value_selector: ['3101', mode]}
+          - {variable: todo_type, value_selector: ['3101', todo_type]}
+        code: |
+          import json
+
+          def main(mode, todo_type):
+              if mode not in ("preview", "dispatch"):
+                  raise ValueError("请选择预览或执行")
+              data = {"dry_run": mode != "dispatch", "todo_type": None if todo_type == "all" else todo_type}
+              return {"request": json.dumps(data)}
+        outputs:
+          request: {type: string, children: null}
+    - id: '3103'
+      type: custom
+      position: {x: 710, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: http-request
+        title: 筛选到期事项并按负责人汇总
+        desc: ''
+        url: http://host.docker.internal:8000/api/wenhao/reminders/run
+        method: post
+        authorization: {type: no-auth}
+        headers: |-
+          Content-Type:application/json
+          X-Service-Key:{{#env.WENHAO_REMINDER_KEY#}}
+        params: ''
+        body:
+          type: json
+          data:
+            - {key: '', type: text, value: '{{#3102.request#}}'}
+        timeout: {connect: 5, read: 40, write: 10}
+        ssl_verify: true
+        retry_config: {retry_enabled: false, max_retries: 0, retry_interval: 1000}
+    - id: '3104'
+      type: custom
+      position: {x: 1050, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 区分预览、空批次与入队结果
+        desc: ''
+        code_language: python3
+        variables:
+          - {variable: body, value_selector: ['3103', body]}
+        code: |
+          import json
+
+          def main(body):
+              try:
+                  obj = json.loads(body)
+                  data = obj["data"]
+                  if obj["code"] != 0 or not isinstance(data, dict):
+                      raise ValueError()
+                  status = "preview" if data["dry_run"] else ("queued" if data["log_ids"] else "empty")
+                  return {"status": status, "result_json": json.dumps(data, ensure_ascii=False)}
+              except (KeyError, TypeError, ValueError):
+                  return {"status": "error", "result_json": "{}"}
+        outputs:
+          status: {type: string, children: null}
+          result_json: {type: string, children: null}
+    - id: '3105'
+      type: custom
+      position: {x: 1390, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: end
+        title: 返回执行结果
+        desc: ''
+        outputs:
+          - {variable: status, value_type: string, value_selector: ['3104', status]}
+          - {variable: result_json, value_type: string, value_selector: ['3104', result_json]}
+    edges:
+    - id: 3101-source-3102-target
+      type: custom
+      source: '3101'
+      sourceHandle: source
+      target: '3102'
+      targetHandle: target
+      data: {isInIteration: false, isInLoop: false, sourceType: start, targetType: code}
+      zIndex: 0
+    - id: 3102-source-3103-target
+      type: custom
+      source: '3102'
+      sourceHandle: source
+      target: '3103'
+      targetHandle: target
+      data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: http-request}
+      zIndex: 0
+    - id: 3103-source-3104-target
+      type: custom
+      source: '3103'
+      sourceHandle: source
+      target: '3104'
+      targetHandle: target
+      data: {isInIteration: false, isInLoop: false, sourceType: http-request, targetType: code}
+      zIndex: 0
+    - id: 3104-source-3105-target
+      type: custom
+      source: '3104'
+      sourceHandle: source
+      target: '3105'
+      targetHandle: target
+      data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: end}
+      zIndex: 0
+    viewport: {x: 0, y: 0, zoom: 0.65}

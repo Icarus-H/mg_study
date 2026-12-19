@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="840" height="244" viewBox="0 0 840 244" fill="none">
+  <defs>
+    <linearGradient id="fade">
+      <stop stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".15" stop-color="#fff"/>
+    </linearGradient>
+    <mask id="edge"><path fill="url(#fade)" d="M0 0h840v244H0z"/></mask>
+    <linearGradient id="sky" x1=".18" y1=".8" x2=".67" y2="-.18">
+      <stop stop-color="#eaf2ff"/>
+      <stop offset=".54" stop-color="#d1e9ff"/>
+      <stop offset="1" stop-color="#accaff"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fff5da"/>
+      <stop offset="1" stop-color="#fff8e9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffd591"/>
+      <stop offset=".82" stop-color="#fff4da"/>
+    </linearGradient>
+    <linearGradient id="cloud" x2=".1" y2="1">
+      <stop stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity=".5"/>
+    </linearGradient>
+    <linearGradient id="river" x2="1" y2=".22">
+      <stop stop-color="#daefff"/>
+      <stop offset=".4" stop-color="#9dd9ff"/>
+      <stop offset="1" stop-color="#629ef9"/>
+    </linearGradient>
+    <linearGradient id="roof" x2=".25" y2="1">
+      <stop stop-color="#254288"/>
+      <stop offset="1" stop-color="#4972c1"/>
+    </linearGradient>
+    <linearGradient id="stone" x2=".2" y2="1">
+      <stop stop-color="#ffebb9"/>
+      <stop offset=".54" stop-color="#ffc47d"/>
+      <stop offset="1" stop-color="#e98f65"/>
+    </linearGradient>
+    <linearGradient id="haze" x2="0" y2="1">
+      <stop stop-color="#adc2f6"/>
+      <stop offset="1" stop-color="#86a9eb"/>
+    </linearGradient>
+    <linearGradient id="fold" x2="1" y2="1">
+      <stop stop-color="#82aeff"/>
+      <stop offset=".9" stop-color="#2f58de"/>
+    </linearGradient>
+
+    <g id="diameter" stroke="#7b9fe6">
+      <path d="M-6-56 6 56M6-56-6 56" stroke-width=".72"/>
+      <path d="M0-55v-6m0 116v6" stroke-width="1.8"/>
+      <g fill="#7496db" stroke="#eaf5ff" stroke-width=".8">
+        <rect x="-3.9" y="-62.6" width="7.8" height="4.5" rx="2.2"/>
+        <rect x="-3.9" y="58.1" width="7.8" height="4.5" rx="2.2"/>
+      </g>
+    </g>
+    <g id="spokes">
+      <use xlink:href="#diameter"/>
+      <use xlink:href="#diameter" transform="rotate(15)"/>
+      <use xlink:href="#diameter" transform="rotate(30)"/>
+    </g>
+    <g id="arch">
+      <path d="M0 0h85v18h-7C72 2 13 2 7 18H0Z" fill="#3963b8"/>
+      <path d="M3 18C8-1 77-1 82 18H77C69 5 16 5 8 18Z" fill="#769de7"/>
+      <path d="M8 18C16 3 69 3 77 18" stroke="#e6f4ff" stroke-width="1.3"/>
+      <path d="M-5 5H5l2 16H-7Z" fill="#27478c"/>
+      <path d="M-5 5H1v16H-7Z" fill="#728dd5"/>
+      <path d="M-6 0H6V5H-6Z" fill="#9dbffa"/>
+      <path d="M-7 0H7M-3-5H3" stroke="#4568ac" stroke-width="2"/>
+      <path d="M0-6v-9" stroke="#345097" stroke-width="1.4"/>
+      <circle cy="-16.5" r="2" fill="#ffcb7e" stroke="#4264a9"/>
+    </g>
+    <pattern id="rail" width="5" height="4" patternUnits="userSpaceOnUse">
+      <path d="M1 0v4" stroke="#4569b9" stroke-width="1.4"/>
+    </pattern>
+    <path id="spire" d="M0 0 2 13H4V18H3V30H-3V18H-4V13H-2Z" fill="#f4ab71"/>
+    <g id="finial">
+      <use xlink:href="#spire"/>
+      <path d="M0 0 2 13H4V18H3V30H0Z" fill="#637bc0"/>
+      <path d="M-3 13H1M-4 18H1M-2 20V29" stroke="#fff0c6" stroke-width="1.5"/>
+    </g>
+    <g id="window">
+      <path d="M0 15V5Q0 2 3 0Q6 2 6 5V15Z" fill="#385198"/>
+      <path d="M1 15V5Q1 2 3 1V15Z" fill="#6684cc"/>
+      <path d="M3 6V15M0 7H6" stroke="#ffcb93" stroke-width="1"/>
+    </g>
+    <g id="bay">
+      <path d="M0 0H26V59H0Z" fill="url(#stone)"/>
+      <path d="M2 6H24V55H2Z" fill="#e99e70"/>
+      <path d="M0 2H26M0 26H26M0 47H26M2 0V59" stroke="#ffe7ac" stroke-width="2"/>
+      <path d="M4 2V59" stroke="#c37d6d" stroke-width="1.4"/>
+      <use xlink:href="#window" x="6" y="8"/>
+      <use xlink:href="#window" x="15" y="8"/>
+      <use xlink:href="#window" x="6" y="29"/>
+      <use xlink:href="#window" x="15" y="29"/>
+      <path d="M7 56v-5h4v5m5 0v-5h4v5" fill="#465b98"/>
+      <path d="M0 0V-5H5V-2H10V-5H15V-2H20V-5H26V0Z" fill="#ffdf9f"/>
+    </g>
+    <g id="facade">
+      <use xlink:href="#bay"/>
+      <use xlink:href="#bay" x="26"/>
+      <use xlink:href="#bay" x="52"/>
+      <use xlink:href="#bay" x="78"/>
+      <use xlink:href="#finial" transform="translate(1 -17) scale(.7)"/>
+      <use xlink:href="#finial" transform="translate(53 -17) scale(.7)"/>
+    </g>
+    <g id="tall-bay">
+      <path d="M0 0 12-18 27-13 34 2V89H0Z" fill="url(#roof)"/>
+      <path d="M0 3H34V89H0Z" fill="#6780be"/>
+      <path d="M0 3H24V89H0Z" fill="url(#stone)"/>
+      <path d="M0 6H24M0 25H24M0 33H24M0 59H24" stroke="#fff0ba" stroke-width="2.8"/>
+      <path d="M24 6H34M24 25H34M24 33H34M24 59H34" stroke="#a7addf" stroke-width="3"/>
+      <path d="M29 11V22M29 39V55M29 63V81" stroke="#293f84" stroke-width="4"/>
+      <use xlink:href="#window" x="5" y="8"/>
+      <use xlink:href="#window" x="13" y="8"/>
+      <use xlink:href="#window" x="5" y="38"/>
+      <use xlink:href="#window" x="13" y="38"/>
+      <use xlink:href="#window" x="5" y="63"/>
+      <use xlink:href="#window" x="13" y="63"/>
+      <use xlink:href="#finial" x="1" y="-24"/>
+      <use xlink:href="#finial" x="23" y="-24"/>
+      <use xlink:href="#finial" x="34" y="-21"/>
+    </g>
+    <g id="clock">
+      <path fill="url(#stone)" d="M0 0H40V118H0Z"/>
+      <path fill="#dd8863" d="M4 43H36V118H4Z"/>
+      <path d="M1 0H39V37H1Z" fill="#eea45d"/>
+      <path d="M0 1H40M0 38H40M0 45H40M0 87H40" stroke="#ffe9b4" stroke-width="3"/>
+      <path d="M0 41H40M0 90H40" stroke="#ba6b58" stroke-width="2.4"/>
+      <path d="M2 0V118M38 0V118" stroke="#fff0c2" stroke-width="3.5"/>
+      <path d="M9 49V83M16 49V83M24 49V83M31 49V83M9 94V114M16 94V114M24 94V114M31 94V114" stroke="#354985" stroke-width="3.8"/>
+      <path d="M6 47V86M13 47V86M21 47V86M28 47V86M34 47V86M6 92V116M13 92V116M21 92V116M28 92V116M34 92V116" stroke="#ffda90" stroke-width="2.7"/>
+      <circle cx="20" cy="19" r="15.8" fill="#fff9de" stroke="#324785" stroke-width="2"/>
+      <circle cx="20" cy="19" r="13" stroke="#6476a9" stroke-width="3" stroke-dasharray="1.3 5.507"/>
+      <path d="M13 14 20 19 28 12" stroke="#1e387b" stroke-linecap="round" stroke-width="2.1"/>
+      <circle cx="20" cy="19" r="1.65" fill="#1e387b"/>
+    </g>
+    <path id="leaf" d="M0 0Q-8-12 0-25Q9-13 0 0"/>
+    <path id="bird" d="M0 0Q7-1 10 4Q12-2 20-4" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>
+  </defs>
+
+  <g mask="url(#edge)">
+    <path fill="url(#sky)" d="M0 0h840v244H0z"/>
+    <ellipse cx="561" cy="127" rx="259" ry="159" fill="url(#light)"/>
+    <circle cx="559" cy="118" r="69" fill="url(#sun)"/>
+    <g fill="url(#cloud)">
+      <path d="M61 135Q78 126 104 126C114 105 142 104 153 114C170 81 210 95 213 118Q246 114 258 130L294 134Z"/>
+      <path d="M314 57Q333 51 352 52C361 36 381 37 390 44C397 18 436 17 446 44Q463 38 472 51C489 50 501 54 508 57Z"/>
+      <path d="M657 96Q679 91 704 91Q711 71 735 77C740 56 771 48 789 62C798 40 826 35 847 47V96Z"/>
+      <path d="M422 117Q445 110 462 111C470 94 489 93 498 101Q523 85 543 107L576 115Z"/>
+    </g>
+    <path d="M339 64H423M168 143H289M709 99H837M504 78H539M648 103H722" stroke="#fff" stroke-opacity=".76" stroke-width="2.4" stroke-linecap="round"/>
+    <g stroke="#6086cb">
+      <use xlink:href="#bird" transform="translate(680 42) scale(.75)"/>
+      <use xlink:href="#bird" transform="translate(711 60) scale(.46)"/>
+      <use xlink:href="#bird" transform="translate(475 68) scale(.52)"/>
+      <use xlink:href="#bird" transform="translate(322 100) scale(.46)"/>
+    </g>
+
+    <!-- The folded wing follows a looping flight path above the Thames. -->
+    <path d="M15 98C65 77 120 141 173 107C206 86 176 63 159 80C135 105 194 132 253 77" stroke="#547fdd" stroke-width="2.3" stroke-dasharray="5 8" stroke-linecap="round"/>
+    <path d="M209 52 315 30 265 99 251 71Z" fill="url(#fold)"/>
+    <path d="M246 66 249 92 315 30Z" fill="#3f64cc"/>
+    <path d="M249 92 265 83 257 71Z" fill="#7899ed"/>
+    <path d="M209 52 315 30 246 66Z" fill="#fff"/>
+    <path d="M255 71 315 30 272 91Z" fill="#fff"/>
+    <path d="M255 71 272 91 265 99Z" fill="#accaff"/>
+    <path d="M216 63 231 69M226 76 234 79" stroke="white" stroke-linecap="round" stroke-width="2.6"/>
+
+    <!-- Receding skyline and riverside. -->
+    <path d="M0 181 90 175V165H117V158H128V166H146V151H172V161H202V145H212V139H231V150H244V128H253V125H266V143H278V132H292V142H316V116H340V139H351V133H363V154H390V148H413V160H437V150H456V139H474V117H483V111H495V129H519V117H533V137H567V110H600V126H651V111H670V121H685V108H705V120H723V111H799V94H820V115H840V193H0Z" fill="#c1d6fa"/>
+    <g transform="translate(395 128)">
+      <circle r="56" stroke="#eff6ff" stroke-width="3.8"/>
+      <circle r="56.5" stroke="#82a5e2" stroke-width="2.5"/>
+      <circle r="53" stroke="#8eacec" stroke-width="1.2"/>
+      <use xlink:href="#spokes"/>
+      <use xlink:href="#spokes" transform="rotate(45)"/>
+      <use xlink:href="#spokes" transform="rotate(90)"/>
+      <use xlink:href="#spokes" transform="rotate(135)"/>
+      <path d="M-17 59 0 0 22 59" stroke="#6086ce" stroke-width="5.5"/>
+      <path d="M-20 59-1 0 19 59" stroke="#fff" stroke-width="2.7"/>
+      <circle r="6" fill="#6087cc" stroke="#effaff" stroke-width="2"/>
+    </g>
+    <path d="M0 187 101 177H168V164H178V157H187V147H194L197 131 200 147H207V161H215V168H234V160H249V164H259V151H269V140H275L280 112 285 140H291V151H302V149H319V162H334V149H350V165H365V160H387V163H404V151H424V157H447V146H465V139H471L474 122 477 139H489V130H508V150H517V132H543V195H0Z" fill="url(#haze)"/>
+    <path d="M0 188 139 182Q144 166 161 172Q171 159 186 174Q205 165 209 178Q218 163 237 169Q248 158 262 169Q267 162 275 167Q294 151 310 173Q321 163 333 172L366 182H526V198H0Z" fill="#759cea"/>
+
+    <path fill="url(#river)" d="M0 189H840V244H0Z"/>
+    <path d="M257 191H599V201H515L548 205H451L402 201H306L349 196Z" fill="#629ce6" opacity=".68"/>
+    <path d="M455 191H840V244H726L738 238H667L683 234H624L590 229H728L691 224H573L536 219H639L597 215H501L548 207H471L538 200Z" fill="#557edb" opacity=".55"/>
+    <path d="M570 198H647L626 203H560L602 207H649L590 211H546L586 214H614L570 217H506L550 210H493L522 205H485L536 200Z" fill="#ffd5a7" opacity=".85"/>
+    <g stroke-linecap="round">
+      <path d="M155 198H230M269 203H312M234 226H290M321 221H370M355 214H416M382 237H483M438 229H498M482 210H508M527 222H569M564 226H603M624 212H657M738 207H778" stroke="#d8f5ff" stroke-width="2"/>
+      <path d="M167 227H211M297 232H356M319 212H337M401 207H446M502 233H542M612 235H659M691 214H715M763 224H814" stroke="#568ae7" stroke-width="2.5"/>
+      <path d="M234 235H278M279 210H307M368 226H412M502 216H525M550 202H589M604 220H631" stroke="#fff" stroke-width="2"/>
+    </g>
+
+    <!-- Palace of Westminster. -->
+    <path d="M492 189V138L510 124H642L664 104H787L817 117H840V189Z" fill="url(#roof)"/>
+    <path d="M503 133H645L683 112H779M646 120H810" stroke="#82a9e4" stroke-width="2"/>
+    <g transform="translate(477 138) scale(1 .87)">
+      <use xlink:href="#facade"/>
+      <use xlink:href="#tall-bay" transform="translate(44 -24) scale(.88 .94)"/>
+    </g>
+    <g transform="translate(624 128) skewY(2)">
+      <use xlink:href="#facade"/>
+      <use xlink:href="#facade" x="104"/>
+      <use xlink:href="#facade" x="208"/>
+    </g>
+    <use xlink:href="#tall-bay" transform="translate(691 100) scale(1.18 1)"/>
+    <path d="M706 83V60" stroke="#385195" stroke-width="1.8"/>
+    <path d="M707 61Q713 59 719 62T731 62L727 66 731 71Q724 72 718 69T707 69Z" fill="#fa8b64"/>
+    <use xlink:href="#tall-bay" transform="translate(801 110) scale(.85 .89)"/>
+
+    <!-- Elizabeth Tower. The west and south faces share the same clockwork. -->
+    <path d="M568 73 584 41 597 36 615 43 628 76Z" fill="url(#roof)"/>
+    <path d="M607 45 615 43 628 76 611 71Z" fill="#253e81"/>
+    <path d="M579 69 589 43M592 69 596 40M604 69 603 41" stroke="#81a8e4" stroke-width="1.7"/>
+    <path d="M581 38H612V49L581 51Z" fill="#ffd598"/>
+    <path d="M603 38 612 41V49L603 48Z" fill="#b57562"/>
+    <path d="M586 41V48M591 41V48M596 41V48M601 41V48M607 42V48" stroke="#254082" stroke-width="2.7"/>
+    <path d="M578 40 587 28 596 12 604 27 615 41 603 38Z" fill="url(#roof)"/>
+    <path d="M596 12 604 27 615 41 603 38Z" fill="#263f82"/>
+    <path d="M596 8V17M586 30 605 29M590 24H602" stroke="#d38a5d" stroke-width="1.8"/>
+    <circle cx="596" cy="8" r="1.8" fill="#ffd075"/>
+    <path d="M570 74 612 71 629 75V189H570Z" fill="#3c569f"/>
+    <use xlink:href="#clock" transform="translate(571 75) skewY(-4)"/>
+    <use xlink:href="#clock" transform="translate(611 72.2) skewY(14) scale(.42 1)"/>
+    <path d="M611 72 628 76V188H611Z" fill="#29479c" opacity=".47"/>
+    <path d="M568 71 612 68 631 73V78L612 73 568 76Z" fill="#ffe9ac"/>
+    <path d="M612 68 631 73V78L612 73Z" fill="#8a85ae"/>
+    <path d="M567 70 612 67 631 72" stroke="#324d94" stroke-width="2.5"/>
+    <use xlink:href="#finial" transform="translate(572 55) scale(.65 .57)"/>
+    <use xlink:href="#finial" transform="translate(611 51) scale(.72 .61)"/>
+    <use xlink:href="#finial" transform="translate(627 56) scale(.62 .55)"/>
+    <path d="M463 187Q473 163 487 176Q495 166 503 173Q517 159 528 179Q544 173 550 184H623Q633 161 650 177Q663 168 676 178Q701 170 706 185Q715 168 733 176Q746 159 759 171Q778 151 796 168Q808 147 829 161L840 164V193H463Z" fill="#4273c5"/>
+    <path d="M485 187H840V196H485Z" fill="#274586"/>
+    <path d="M484 186H840" stroke="#fff1bf" stroke-width="2.3"/>
+    <path d="M564 190H715M729 190H784" stroke="#658bda" stroke-width="2"/>
+
+    <!-- Bridge and sailboat. -->
+    <g transform="translate(220 176)">
+      <path d="M0-4H340V0H0Z" fill="url(#rail)"/>
+      <path d="M0-4H340" stroke="#496eba" stroke-width="1.6"/>
+      <use xlink:href="#arch"/>
+      <use xlink:href="#arch" x="85"/>
+      <use xlink:href="#arch" x="170"/>
+      <use xlink:href="#arch" x="255"/>
+      <path d="M333 0h16l3 20h-21Z" fill="#3963b8"/>
+      <path d="M334 0h7v20h-10Z" fill="#728dd5"/>
+      <path d="M0 1H350" stroke="#ffdfb2" stroke-width="2"/>
+      <path d="M-13 23H16M68 23H105M158 23H194M242 23H289M314 23H344" stroke="#668ed2" stroke-width="2.8" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(254 218)">
+      <path d="M0-53V0" stroke="#3662b3" stroke-width="1.6"/>
+      <path d="M-3-48Q-21-32-29-5H-3ZM3-38V-5H24Z" fill="white"/>
+      <path d="M-3-48Q-7-24-29-5H-3Z" fill="#d9ecff"/>
+      <path d="M3-38Q5-15 24-5H3Z" fill="#ffe4ab"/>
+      <path d="M-32-2H31L23 5H-23Z" fill="#2a4d94"/>
+      <path d="M-1-53-15-48H-1Z" fill="#f58c66"/>
+      <path d="M-27 8H22M-11 12H8" stroke="#679de8" stroke-width="2.1" stroke-linecap="round"/>
+    </g>
+    <path d="M54 192Q79 169 126 177Q138 160 166 176Q180 153 204 173Q214 177 226 193Z" fill="#88b5ef"/>
+    <path d="M0 231Q47 214 94 217Q121 196 156 215Q168 212 184 227L210 244H0Z" fill="#7fa7ef"/>
+    <path d="M614 244Q656 227 677 231Q686 220 706 227Q720 206 750 215Q775 186 800 196Q817 177 840 174V244Z" fill="#3c64b6"/>
+    <path d="M690 244Q714 224 739 234Q759 212 793 219Q815 187 840 196V244Z" fill="#233f88"/>
+    <g fill="#668ce1">
+      <use xlink:href="#leaf" transform="translate(768 222) rotate(-58) scale(1.3)"/>
+      <use xlink:href="#leaf" transform="translate(768 221) rotate(-23) scale(1.3)"/>
+      <use xlink:href="#leaf" transform="translate(770 219) rotate(29) scale(.82)"/>
+      <use xlink:href="#leaf" transform="translate(705 241) rotate(-48)"/>
+      <use xlink:href="#leaf" transform="translate(706 243) rotate(11)"/>
+    </g>
+    <g fill="#ffcd86">
+      <use xlink:href="#leaf" transform="translate(816 212) rotate(-60) scale(.87)"/>
+      <use xlink:href="#leaf" transform="translate(817 210) rotate(-16) scale(1.1)"/>
+      <use xlink:href="#leaf" transform="translate(816 212) rotate(38) scale(1.35)"/>
+    </g>
+  </g>
+</svg>

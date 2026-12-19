@@ -1,0 +1,106 @@
+@media (max-width: 660px) {
+  h1 { font-size: 23px }
+  h2 { font-size: 17px }
+  .tabs button { font-size: 13px }
+  .suggestions { scrollbar-width: none }
+  .pair { grid-template-columns: 1fr; gap: 0 }
+  .dialog-body, dialog > header { padding: 15px 18px }
+  .field > input, .field > select, .field textarea, .chat input { font-size: 16px }
+  .welcome { padding: 15px }
+}
+
+/* The mobile shell is shared by the WebView pages and the desktop simulator. */
+body:not([data-mode=web]) {
+  --ink: #202424;
+  --dim: #69736f;
+  --pine: #087d51;
+  --soft: #e7f6ef;
+  margin: 0; min-height: 100vh; min-height: 100dvh;
+  color: var(--ink); background: #ededed
+}
+body:not([data-mode=web]) #app {
+  height: 100vh; height: 100dvh; display: flex; flex-direction: column; min-height: 0;
+  padding-top: env(safe-area-inset-top); isolation: isolate
+}
+.phone-status { display: none }
+.mp-head {
+  display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; text-align: center;
+  min-height: 54px; padding: 5px 3px; border-bottom: 1px solid #d9d9d9; background: #ededed
+}
+.mp-head strong { font-size: 17px; line-height: 1.4; font-weight: 600 }
+.mp-head small { display: block; font-size: 11px; margin-top: -2px }
+.mp-head button { color: #202424; padding: 10px }
+.mp-body { flex: 1; padding: 13px; overflow: auto; overscroll-behavior: contain; min-height: 0; background: #f5f6f6 }
+.mp-body .panel { padding: 15px; border: none; border-radius: 10px }
+.mp-body .list { padding-bottom: 2px }
+.mp-body .list header { margin-bottom: 8px }
+.mp-body .list header button { padding: 7px 10px; font-size: 13px; min-height: 35px }
+.mp-body .list h2 { font-size: 17px }
+.mp-body .tabs { gap: 2px }
+.mp-body .tabs button { padding: 6px 9px; font-size: 13px }
+.mp-body .record { padding: 16px 0; align-items: flex-start; gap: 7px }
+.mp-body .record .tools button { font-size: 12px; padding: 7px 9px; min-height: 33px }
+.mp-body .tools .quiet, .mp-body .glyph { display: none }
+.mp-body .metadata, .mp-body .truncate { font-size: 12px }
+.mp-body .subject strong { font-size: 15px }
+.mp-body.stream { background: #ededed }
+.mp-body .intro { gap: 11px; margin: 8px 0 20px }
+.mp-body .intro p, .mp-body .bubble p { background: white; border-radius: 5px; position: relative; font-size: 15px; padding: 9px 12px }
+.mp-body .intro p::before, .mp-body .bubble p::before {
+  content: ""; position: absolute; width: 9px; height: 9px; background: inherit; transform: rotate(45deg); top: 13px; left: -4px
+}
+.mp-body .bubble:not(.mine)::before { content: ""; position: absolute; width: 36px; height: 36px; margin-left: -47px; background: url(logo.svg) center / contain }
+.mp-body .mine p { background: #95ec69 }
+.mp-body .mine p::before { left: auto; right: -4px }
+.mp-body .chat { height: 100% }
+.mp-body .notices { max-width: 440px; margin: 0 auto }
+.mp-body .notices article { border: 0; padding: 6px 6px 17px }
+.mp-body .notices time { display: block; text-align: center; margin-bottom: 12px; color: #818181 }
+.mp-body .notice-card { border-radius: 7px; padding: 16px 18px; background: white }
+.mp-body .notice-card strong { font-weight: 600; font-size: 16px }
+.mp-body .notice-card p { margin: 8px 0 15px }
+.mp-body .notice-card div { border-top: 1px solid #efefef; padding-top: 11px; color: #596d90 }
+.mp-nav {
+  position: relative; display: flex; border-top: 1px solid #d5d5d5; background: #fafafa;
+  padding-bottom: max(6px, env(safe-area-inset-bottom)); z-index: 2
+}
+.mp-nav > div { flex: 1; position: relative; border-left: 1px solid #e3e3e3 }
+.mp-nav > div:first-child { border-left: 0 }
+.mp-nav button, .mp-nav a { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 49px; gap: 4px; color: #222; font-size: 14px }
+.mp-nav button:hover, .mp-nav a:hover { background: #ededed }
+.mp-nav > div > div {
+  position: absolute; inset: auto 4px calc(100% + 8px); border-radius: 5px;
+  box-shadow: 0 2px 14px #0001; background: white; max-height: 72dvh; overflow-y: auto
+}
+.mp-nav > div > div > * { border-top: 1px solid #eee; font-size: 14px }
+.mp-nav > div > div > :first-child { border-top: 0 }
+body:not([data-mode=web]) .pair { grid-template-columns: minmax(0,1fr); gap: 0 }
+body:not([data-mode=web]) .dialog-body, body:not([data-mode=web]) dialog > header { padding: 15px 18px }
+body:not([data-mode=web]) .dialog-body footer { flex-wrap: wrap }
+body:not([data-mode=web]) .account .tabs button { padding-inline: 8px }
+body:not([data-mode=web]) #toast { max-width: min(90vw, 345px); bottom: 13vh }
+body:not([data-mode=web]) .welcome { width: 94%; padding: 18px }
+@media (max-width: 639px) {
+  body:not([data-mode=web]) dialog { margin: auto 0 0; width: 100%; max-width: 100%; max-height: 92dvh; border-radius: 17px 17px 0 0; padding-bottom: env(safe-area-inset-bottom) }
+}
+@media (min-width: 640px) {
+  body[data-mode=wechat] {
+    display: grid; place-items: center; background: #dff1ed url(campus.svg) no-repeat center bottom / contain
+  }
+  body[data-mode=wechat] #shell {
+    width: 416px; border: 10px solid #202b2f; border-radius: 45px; position: relative;
+    overflow: hidden; background: #ededed; box-shadow: 0 26px 76px #143c4540, 0 0 0 2px #586567
+  }
+  body[data-mode=wechat] #app { height: min(842px, 100dvh - 68px) }
+  .phone-status { display: flex; align-items: center; gap: 6px; padding: 9px 25px 0; font-size: 13px }
+  .phone-status b { margin-right: auto }
+  .phone-status::before { content: ""; width: 100px; height: 24px; border-radius: 16px; position: absolute; top: 8px; left: calc(50% - 50px); background: #182022 }
+  .phone-status i { display: block; width: 21px; height: 10px; border-radius: 3px; background: #222; box-shadow: inset 0 0 0 1px #eee; border: 1px solid #555 }
+  body[data-mode=wechat] .mp-nav { padding-bottom: 20px }
+  body[data-mode=wechat] .mp-nav::after { content: ""; width: 118px; height: 4px; position: absolute; bottom: 8px; left: calc(50% - 59px); background: #202b2f; border-radius: 4px }
+  body[data-mode=wechat] dialog { width: 376px; max-height: min(790px,100dvh - 115px) }
+  body[data-mode=h5] .mp-body { width: min(100%, 720px); margin: 0 auto }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important }
+}

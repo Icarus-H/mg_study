@@ -1,0 +1,1137 @@
+app:
+  description: 每轮重新验证身份。按角色调用已发布的学生服务或企业工作流，保存补充信息。
+  icon: 🧭
+  icon_background: '#E0F2EB'
+  mode: advanced-chat
+  name: M0-05 前置鉴权与服务路由
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables:
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a0
+    name: user_id
+    description: 每轮鉴权后覆盖
+    selector:
+    - conversation
+    - user_id
+    value: ''
+    value_type: string
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a1
+    name: student_id
+    description: 每轮鉴权后覆盖
+    selector:
+    - conversation
+    - student_id
+    value: ''
+    value_type: string
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a2
+    name: session_token
+    description: 每轮鉴权后覆盖
+    selector:
+    - conversation
+    - session_token
+    value: ''
+    value_type: string
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a3
+    name: role_code
+    description: 每轮鉴权后覆盖
+    selector:
+    - conversation
+    - role_code
+    value: ''
+    value_type: string
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a4
+    name: basic_profile_json
+    description: 身份切换时重置
+    selector:
+    - conversation
+    - basic_profile_json
+    value: '{}'
+    value_type: string
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a5
+    name: permissions_json
+    description: 身份切换时重置
+    selector:
+    - conversation
+    - permissions_json
+    value: '[]'
+    value_type: string
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a6
+    name: intent_queue
+    description: 身份切换时重置
+    selector:
+    - conversation
+    - intent_queue
+    value: '[]'
+    value_type: string
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a7
+    name: active_slot
+    description: 身份切换时重置
+    selector:
+    - conversation
+    - active_slot
+    value: '{}'
+    value_type: string
+  - id: bcf1b7cd-2bdf-4c7f-b886-aa1ffca454a8
+    name: preview_action
+    description: 身份切换时重置
+    selector:
+    - conversation
+    - preview_action
+    value: ''
+    value_type: string
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: 请登录留学服务工作台，在助手中描述需要办理的事项。
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    nodes:
+    - id: '1001'
+      type: custom
+      position:
+        x: 30
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: start
+        title: 工作台会话
+        desc: ''
+        variables:
+        - variable: session_token
+          label: 登录会话
+          type: text-input
+          max_length: 256
+          required: false
+          options: []
+    - id: '1002'
+      type: custom
+      position:
+        x: 370
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 构建验签请求
+        desc: ''
+        variables:
+        - variable: provided
+          value_selector:
+          - '1001'
+          - session_token
+        - variable: previous
+          value_selector:
+          - conversation
+          - session_token
+        code_language: python3
+        code: |
+          import json
+          import re
+
+
+          def main(provided, previous):
+              token = (provided or previous or "").strip()
+              if not re.fullmatch(r"[a-zA-Z0-9._~-]{1,256}", token):
+                  token = ""
+              return {"token": token, "request": json.dumps({"session_token": token})}
+        outputs:
+          token:
+            type: string
+            children: null
+          request:
+            type: string
+            children: null
+    - id: '1003'
+      type: custom
+      position:
+        x: 710
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: http-request
+        title: 后端复核会话
+        desc: ''
+        url: http://host.docker.internal:8000/api/junqin/internal/dify/verify-session
+        method: post
+        authorization:
+          type: no-auth
+        headers: Content-Type:application/json
+        params: ''
+        body:
+          type: json
+          data:
+          - key: ''
+            type: text
+            value: '{{#1002.request#}}'
+        timeout:
+          connect: 5
+          read: 30
+          write: 10
+        ssl_verify: true
+        retry_config:
+          retry_enabled: false
+          max_retries: 0
+          retry_interval: 1000
+    - id: '1004'
+      type: custom
+      position:
+        x: 1050
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 验证身份并隔离会话
+        desc: ''
+        variables:
+        - variable: body
+          value_selector:
+          - '1003'
+          - body
+        - variable: token
+          value_selector:
+          - '1002'
+          - token
+        - variable: prior_token
+          value_selector:
+          - conversation
+          - session_token
+        - variable: prior_role
+          value_selector:
+          - conversation
+          - role_code
+        - variable: intent_queue
+          value_selector:
+          - conversation
+          - intent_queue
+        - variable: active_slot
+          value_selector:
+          - conversation
+          - active_slot
+        - variable: preview_action
+          value_selector:
+          - conversation
+          - preview_action
+        code_language: python3
+        code: |
+          import json
+
+
+          def main(body, token, prior_token, prior_role, intent_queue, active_slot, preview_action):
+              empty = dict(user_id="", student_id="", session_token="", role_code="", basic_profile_json="{}",
+                           permissions_json="[]", intent_queue="[]", active_slot="{}", preview_action="")
+              try:
+                  result = json.loads(body)
+              except (ValueError, TypeError):
+                  return empty
+              if not token or not isinstance(result, dict) or result.get("code") != 0:
+                  return empty
+              data = result.get("data")
+              if not isinstance(data, dict) or data.get("valid") is not True:
+                  return empty
+              role = data.get("role_code")
+              if role not in ("student", "team_leader", "employee", "manager", "admin"):
+                  return empty
+              if not data.get("user_id") or (role == "student" and not data.get("student_id")):
+                  return empty
+              permissions = data.get("capabilities", [])
+              if "assistant.chat" not in permissions:
+                  return empty
+              keep = token == prior_token and role == prior_role
+              return dict(user_id=str(data["user_id"]), student_id=str(data.get("student_id") or ""),
+                          session_token=token, role_code=role,
+                          basic_profile_json=json.dumps(data.get("basic_profile", {}), ensure_ascii=False),
+                          permissions_json=json.dumps(permissions), intent_queue=intent_queue if keep else "[]",
+                          active_slot=active_slot if keep else "{}", preview_action=preview_action if keep else "")
+        outputs:
+          user_id:
+            type: string
+            children: null
+          student_id:
+            type: string
+            children: null
+          session_token:
+            type: string
+            children: null
+          role_code:
+            type: string
+            children: null
+          basic_profile_json:
+            type: string
+            children: null
+          permissions_json:
+            type: string
+            children: null
+          intent_queue:
+            type: string
+            children: null
+          active_slot:
+            type: string
+            children: null
+          preview_action:
+            type: string
+            children: null
+    - id: '1005'
+      type: custom
+      position:
+        x: 1390
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: assigner
+        title: 覆盖本轮身份与上下文
+        desc: ''
+        version: '2'
+        items:
+        - variable_selector:
+          - conversation
+          - user_id
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - user_id
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - student_id
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - student_id
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - session_token
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - session_token
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - role_code
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - role_code
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - basic_profile_json
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - basic_profile_json
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - permissions_json
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - permissions_json
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - intent_queue
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - intent_queue
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - active_slot
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - active_slot
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - preview_action
+          input_type: variable
+          operation: over-write
+          value:
+          - '1004'
+          - preview_action
+          write_mode: over-write
+    - id: '1006'
+      type: custom
+      position:
+        x: 1730
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: if-else
+        title: 选择可见入口
+        desc: ''
+        cases:
+        - id: 'true'
+          case_id: 'true'
+          logical_operator: or
+          conditions:
+          - id: is-student
+            variable_selector:
+            - conversation
+            - role_code
+            varType: string
+            comparison_operator: is
+            value: student
+        - id: staff
+          case_id: staff
+          logical_operator: or
+          conditions:
+          - id: is-team_leader
+            variable_selector:
+            - conversation
+            - role_code
+            varType: string
+            comparison_operator: is
+            value: team_leader
+          - id: is-employee
+            variable_selector:
+            - conversation
+            - role_code
+            varType: string
+            comparison_operator: is
+            value: employee
+          - id: is-manager
+            variable_selector:
+            - conversation
+            - role_code
+            varType: string
+            comparison_operator: is
+            value: manager
+          - id: is-admin
+            variable_selector:
+            - conversation
+            - role_code
+            varType: string
+            comparison_operator: is
+            value: admin
+    - id: '1007'
+      type: custom
+      position:
+        x: 2070
+        y: 20
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: tool
+        title: 学生服务
+        desc: 导入后重新绑定工具 junqin_student，保留全部参数映射。
+        provider_id: 00000000-0000-4000-8000-000000000002
+        provider_name: junqin_student
+        provider_type: workflow
+        tool_name: junqin_student
+        tool_label: 学生服务
+        tool_node_version: '2'
+        tool_configurations: {}
+        tool_parameters:
+          session_token:
+            type: variable
+            value:
+            - conversation
+            - session_token
+          role_code:
+            type: variable
+            value:
+            - conversation
+            - role_code
+          query:
+            type: variable
+            value:
+            - sys
+            - query
+          permissions_json:
+            type: variable
+            value:
+            - conversation
+            - permissions_json
+          intent_queue:
+            type: variable
+            value:
+            - conversation
+            - intent_queue
+          active_slot:
+            type: variable
+            value:
+            - conversation
+            - active_slot
+          preview_action:
+            type: variable
+            value:
+            - conversation
+            - preview_action
+        params:
+          session_token: ''
+          role_code: ''
+          query: ''
+          permissions_json: ''
+          intent_queue: ''
+          active_slot: ''
+          preview_action: ''
+        paramSchemas:
+        - name: session_token
+          type: string
+          form: llm
+          required: true
+          label:
+            en_US: session_token
+            zh_Hans: session_token
+          human_description:
+            en_US: session_token
+            zh_Hans: session_token
+          llm_description: session_token
+        - name: role_code
+          type: string
+          form: llm
+          required: true
+          label:
+            en_US: role_code
+            zh_Hans: role_code
+          human_description:
+            en_US: role_code
+            zh_Hans: role_code
+          llm_description: role_code
+        - name: query
+          type: string
+          form: llm
+          required: true
+          label:
+            en_US: query
+            zh_Hans: query
+          human_description:
+            en_US: query
+            zh_Hans: query
+          llm_description: query
+        - name: permissions_json
+          type: string
+          form: llm
+          required: true
+          label:
+            en_US: permissions_json
+            zh_Hans: permissions_json
+          human_description:
+            en_US: permissions_json
+            zh_Hans: permissions_json
+          llm_description: permissions_json
+        - name: intent_queue
+          type: string
+          form: llm
+          required: false
+          label:
+            en_US: intent_queue
+            zh_Hans: intent_queue
+          human_description:
+            en_US: intent_queue
+            zh_Hans: intent_queue
+          llm_description: intent_queue
+        - name: active_slot
+          type: string
+          form: llm
+          required: false
+          label:
+            en_US: active_slot
+            zh_Hans: active_slot
+          human_description:
+            en_US: active_slot
+            zh_Hans: active_slot
+          llm_description: active_slot
+        - name: preview_action
+          type: string
+          form: llm
+          required: false
+          label:
+            en_US: preview_action
+            zh_Hans: preview_action
+          human_description:
+            en_US: preview_action
+            zh_Hans: preview_action
+          llm_description: preview_action
+        output_schema:
+          type: object
+          properties:
+            answer:
+              type: string
+            intent_queue:
+              type: string
+            active_slot:
+              type: string
+            preview_action:
+              type: string
+    - id: '1008'
+      type: custom
+      position:
+        x: 2410
+        y: 20
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 解析学生服务结果
+        desc: ''
+        variables:
+        - variable: raw
+          value_selector:
+          - '1007'
+          - text
+        code_language: python3
+        code: |
+          import json
+
+
+          def main(raw):
+              try:
+                  output = json.loads(raw)
+              except (TypeError, ValueError):
+                  output = {}
+              if not isinstance(output, dict) or not isinstance(output.get("answer"), str):
+                  return dict(answer="未收到有效回执，请先到 [工作台](http://localhost:8000/junqin_web/) 核对办理进度，避免重复提交。",
+                              intent_queue="[]", active_slot="{}", preview_action="")
+              return dict(answer=output["answer"], intent_queue=output.get("intent_queue") or "[]",
+                          active_slot=output.get("active_slot") or "{}", preview_action=output.get("preview_action") or "")
+        outputs:
+          answer:
+            type: string
+            children: null
+          intent_queue:
+            type: string
+            children: null
+          active_slot:
+            type: string
+            children: null
+          preview_action:
+            type: string
+            children: null
+    - id: '1009'
+      type: custom
+      position:
+        x: 2750
+        y: 20
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: assigner
+        title: 保存队列、槽位与待确认动作
+        desc: ''
+        version: '2'
+        items:
+        - variable_selector:
+          - conversation
+          - intent_queue
+          input_type: variable
+          operation: over-write
+          value:
+          - '1008'
+          - intent_queue
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - active_slot
+          input_type: variable
+          operation: over-write
+          value:
+          - '1008'
+          - active_slot
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - preview_action
+          input_type: variable
+          operation: over-write
+          value:
+          - '1008'
+          - preview_action
+          write_mode: over-write
+    - id: '1010'
+      type: custom
+      position:
+        x: 3090
+        y: 20
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: answer
+        title: 回复学生服务
+        desc: ''
+        answer: '{{#1008.answer#}}'
+        variables: []
+    - id: '1011'
+      type: custom
+      position:
+        x: 2070
+        y: 320
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: tool
+        title: 企业综管
+        desc: 导入后重新绑定工具 junqin_enterprise，保留全部参数映射。
+        provider_id: 00000000-0000-4000-8000-000000000003
+        provider_name: junqin_enterprise
+        provider_type: workflow
+        tool_name: junqin_enterprise
+        tool_label: 企业综管
+        tool_node_version: '2'
+        tool_configurations: {}
+        tool_parameters:
+          session_token:
+            type: variable
+            value:
+            - conversation
+            - session_token
+          role_code:
+            type: variable
+            value:
+            - conversation
+            - role_code
+          query:
+            type: variable
+            value:
+            - sys
+            - query
+          permissions_json:
+            type: variable
+            value:
+            - conversation
+            - permissions_json
+          intent_queue:
+            type: variable
+            value:
+            - conversation
+            - intent_queue
+          active_slot:
+            type: variable
+            value:
+            - conversation
+            - active_slot
+          preview_action:
+            type: variable
+            value:
+            - conversation
+            - preview_action
+        params:
+          session_token: ''
+          role_code: ''
+          query: ''
+          permissions_json: ''
+          intent_queue: ''
+          active_slot: ''
+          preview_action: ''
+        paramSchemas:
+        - name: session_token
+          type: string
+          form: llm
+          required: true
+          label:
+            en_US: session_token
+            zh_Hans: session_token
+          human_description:
+            en_US: session_token
+            zh_Hans: session_token
+          llm_description: session_token
+        - name: role_code
+          type: string
+          form: llm
+          required: true
+          label:
+            en_US: role_code
+            zh_Hans: role_code
+          human_description:
+            en_US: role_code
+            zh_Hans: role_code
+          llm_description: role_code
+        - name: query
+          type: string
+          form: llm
+          required: true
+          label:
+            en_US: query
+            zh_Hans: query
+          human_description:
+            en_US: query
+            zh_Hans: query
+          llm_description: query
+        - name: permissions_json
+          type: string
+          form: llm
+          required: true
+          label:
+            en_US: permissions_json
+            zh_Hans: permissions_json
+          human_description:
+            en_US: permissions_json
+            zh_Hans: permissions_json
+          llm_description: permissions_json
+        - name: intent_queue
+          type: string
+          form: llm
+          required: false
+          label:
+            en_US: intent_queue
+            zh_Hans: intent_queue
+          human_description:
+            en_US: intent_queue
+            zh_Hans: intent_queue
+          llm_description: intent_queue
+        - name: active_slot
+          type: string
+          form: llm
+          required: false
+          label:
+            en_US: active_slot
+            zh_Hans: active_slot
+          human_description:
+            en_US: active_slot
+            zh_Hans: active_slot
+          llm_description: active_slot
+        - name: preview_action
+          type: string
+          form: llm
+          required: false
+          label:
+            en_US: preview_action
+            zh_Hans: preview_action
+          human_description:
+            en_US: preview_action
+            zh_Hans: preview_action
+          llm_description: preview_action
+        output_schema:
+          type: object
+          properties:
+            answer:
+              type: string
+            intent_queue:
+              type: string
+            active_slot:
+              type: string
+            preview_action:
+              type: string
+    - id: '1012'
+      type: custom
+      position:
+        x: 2410
+        y: 320
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 解析企业综管结果
+        desc: ''
+        variables:
+        - variable: raw
+          value_selector:
+          - '1011'
+          - text
+        code_language: python3
+        code: |
+          import json
+
+
+          def main(raw):
+              try:
+                  output = json.loads(raw)
+              except (TypeError, ValueError):
+                  output = {}
+              if not isinstance(output, dict) or not isinstance(output.get("answer"), str):
+                  return dict(answer="未收到有效回执，请先到 [工作台](http://localhost:8000/junqin_web/) 核对办理进度，避免重复提交。",
+                              intent_queue="[]", active_slot="{}", preview_action="")
+              return dict(answer=output["answer"], intent_queue=output.get("intent_queue") or "[]",
+                          active_slot=output.get("active_slot") or "{}", preview_action=output.get("preview_action") or "")
+        outputs:
+          answer:
+            type: string
+            children: null
+          intent_queue:
+            type: string
+            children: null
+          active_slot:
+            type: string
+            children: null
+          preview_action:
+            type: string
+            children: null
+    - id: '1013'
+      type: custom
+      position:
+        x: 2750
+        y: 320
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: assigner
+        title: 保存队列、槽位与待确认动作
+        desc: ''
+        version: '2'
+        items:
+        - variable_selector:
+          - conversation
+          - intent_queue
+          input_type: variable
+          operation: over-write
+          value:
+          - '1012'
+          - intent_queue
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - active_slot
+          input_type: variable
+          operation: over-write
+          value:
+          - '1012'
+          - active_slot
+          write_mode: over-write
+        - variable_selector:
+          - conversation
+          - preview_action
+          input_type: variable
+          operation: over-write
+          value:
+          - '1012'
+          - preview_action
+          write_mode: over-write
+    - id: '1014'
+      type: custom
+      position:
+        x: 3090
+        y: 320
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: answer
+        title: 回复企业综管
+        desc: ''
+        answer: '{{#1012.answer#}}'
+        variables: []
+    - id: '1015'
+      type: custom
+      position:
+        x: 2070
+        y: 600
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: answer
+        title: 引导重新登录
+        desc: ''
+        answer: 当前未登录或会话已失效。请返回 [留学服务工作台](http://localhost:8000/junqin_web/) 登录，再打开助手。
+        variables: []
+    edges:
+    - id: 1001-source-1002-target
+      type: custom
+      source: '1001'
+      sourceHandle: source
+      target: '1002'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: code
+      zIndex: 0
+    - id: 1002-source-1003-target
+      type: custom
+      source: '1002'
+      sourceHandle: source
+      target: '1003'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: http-request
+      zIndex: 0
+    - id: 1003-source-1004-target
+      type: custom
+      source: '1003'
+      sourceHandle: source
+      target: '1004'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: http-request
+        targetType: code
+      zIndex: 0
+    - id: 1004-source-1005-target
+      type: custom
+      source: '1004'
+      sourceHandle: source
+      target: '1005'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: assigner
+      zIndex: 0
+    - id: 1005-source-1006-target
+      type: custom
+      source: '1005'
+      sourceHandle: source
+      target: '1006'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: assigner
+        targetType: if-else
+      zIndex: 0
+    - id: 1006-true-1007-target
+      type: custom
+      source: '1006'
+      sourceHandle: 'true'
+      target: '1007'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: tool
+      zIndex: 0
+    - id: 1007-source-1008-target
+      type: custom
+      source: '1007'
+      sourceHandle: source
+      target: '1008'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: tool
+        targetType: code
+      zIndex: 0
+    - id: 1008-source-1009-target
+      type: custom
+      source: '1008'
+      sourceHandle: source
+      target: '1009'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: assigner
+      zIndex: 0
+    - id: 1009-source-1010-target
+      type: custom
+      source: '1009'
+      sourceHandle: source
+      target: '1010'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: assigner
+        targetType: answer
+      zIndex: 0
+    - id: 1006-staff-1011-target
+      type: custom
+      source: '1006'
+      sourceHandle: staff
+      target: '1011'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: tool
+      zIndex: 0
+    - id: 1011-source-1012-target
+      type: custom
+      source: '1011'
+      sourceHandle: source
+      target: '1012'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: tool
+        targetType: code
+      zIndex: 0
+    - id: 1012-source-1013-target
+      type: custom
+      source: '1012'
+      sourceHandle: source
+      target: '1013'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: assigner
+      zIndex: 0
+    - id: 1013-source-1014-target
+      type: custom
+      source: '1013'
+      sourceHandle: source
+      target: '1014'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: assigner
+        targetType: answer
+      zIndex: 0
+    - id: 1006-false-1015-target
+      type: custom
+      source: '1006'
+      sourceHandle: 'false'
+      target: '1015'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: answer
+      zIndex: 0
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.65

@@ -1,0 +1,323 @@
+app:
+  description: 发布为 junqin_auth_verify，按动作验证会话并返回安全档案。
+  icon: 🔐
+  icon_background: '#E0F2EB'
+  mode: workflow
+  name: M0-05 统一鉴权工具
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    nodes:
+    - id: '5001'
+      type: custom
+      position:
+        x: 30
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: start
+        title: 会话与所需动作
+        desc: ''
+        variables:
+        - variable: session_token
+          label: 登录会话
+          type: text-input
+          max_length: 256
+          required: true
+          options: []
+        - variable: required_permission
+          label: 所需动作（留空仅校验登录）
+          type: text-input
+          max_length: 128
+          required: false
+          options: []
+        - variable: include_profile
+          label: 返回安全摘要
+          type: select
+          max_length: 5
+          required: false
+          options:
+          - 'true'
+          - 'false'
+          default: 'true'
+    - id: '5002'
+      type: custom
+      position:
+        x: 370
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 构建校验请求
+        desc: ''
+        variables:
+        - variable: session_token
+          value_selector:
+          - '5001'
+          - session_token
+        - variable: required_permission
+          value_selector:
+          - '5001'
+          - required_permission
+        - variable: include_profile
+          value_selector:
+          - '5001'
+          - include_profile
+        code_language: python3
+        code: |
+          import json
+
+
+          def main(session_token, required_permission=None, include_profile=None):
+              payload = dict(session_token=session_token, required_permission=(required_permission or "").strip() or None,
+                             include_profile=str(include_profile).lower() != "false")
+              return {"request": json.dumps(payload)}
+        outputs:
+          request:
+            type: string
+            children: null
+    - id: '5003'
+      type: custom
+      position:
+        x: 710
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: http-request
+        title: 统一身份上下文
+        desc: ''
+        url: http://host.docker.internal:8000/api/junqin/auth/verify-context
+        method: post
+        authorization:
+          type: no-auth
+        headers: Content-Type:application/json
+        params: ''
+        body:
+          type: json
+          data:
+          - key: ''
+            type: text
+            value: '{{#5002.request#}}'
+        timeout:
+          connect: 5
+          read: 30
+          write: 10
+        ssl_verify: true
+        retry_config:
+          retry_enabled: false
+          max_retries: 0
+          retry_interval: 1000
+    - id: '5004'
+      type: custom
+      position:
+        x: 1050
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 提取身份、授权与安全档案
+        desc: ''
+        variables:
+        - variable: body
+          value_selector:
+          - '5003'
+          - body
+        code_language: python3
+        code: |
+          import json
+
+
+          def main(body):
+              fallback = dict(authorized="false", user_id="", student_id="", role_code="", real_name="",
+                              permissions_json="[]", basic_profile_json="{}", profile_summary_json="{}",
+                              fallback_message="请先登录工作台。")
+              try:
+                  result = json.loads(body)
+              except (ValueError, TypeError):
+                  return fallback
+              if not isinstance(result, dict) or result.get("code") != 0:
+                  return fallback
+              data = result.get("data")
+              if not isinstance(data, dict) or data.get("valid") is not True:
+                  return fallback
+              if data.get("authorized") is not True:
+                  fallback["fallback_message"] = "请在工作台选择需要办理的事项。"
+                  return fallback
+              identity = data.get("identity")
+              if not isinstance(identity, dict) or not identity.get("user_id"):
+                  return fallback
+              return dict(authorized="true", user_id=str(identity["user_id"]),
+                          student_id=str(identity.get("student_id") or ""), role_code=identity["role_code"],
+                          real_name=identity.get("real_name") or "", permissions_json=json.dumps(data["capabilities"]),
+                          basic_profile_json=json.dumps(data["basic_profile"], ensure_ascii=False),
+                          profile_summary_json=json.dumps(data["profile_summary"], ensure_ascii=False),
+                          fallback_message="")
+        outputs:
+          authorized:
+            type: string
+            children: null
+          user_id:
+            type: string
+            children: null
+          student_id:
+            type: string
+            children: null
+          role_code:
+            type: string
+            children: null
+          real_name:
+            type: string
+            children: null
+          permissions_json:
+            type: string
+            children: null
+          basic_profile_json:
+            type: string
+            children: null
+          profile_summary_json:
+            type: string
+            children: null
+          fallback_message:
+            type: string
+            children: null
+    - id: '5005'
+      type: custom
+      position:
+        x: 1390
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: end
+        title: 返回结果
+        desc: ''
+        outputs:
+        - variable: authorized
+          value_type: string
+          value_selector:
+          - '5004'
+          - authorized
+        - variable: user_id
+          value_type: string
+          value_selector:
+          - '5004'
+          - user_id
+        - variable: student_id
+          value_type: string
+          value_selector:
+          - '5004'
+          - student_id
+        - variable: role_code
+          value_type: string
+          value_selector:
+          - '5004'
+          - role_code
+        - variable: real_name
+          value_type: string
+          value_selector:
+          - '5004'
+          - real_name
+        - variable: permissions_json
+          value_type: string
+          value_selector:
+          - '5004'
+          - permissions_json
+        - variable: basic_profile_json
+          value_type: string
+          value_selector:
+          - '5004'
+          - basic_profile_json
+        - variable: profile_summary_json
+          value_type: string
+          value_selector:
+          - '5004'
+          - profile_summary_json
+        - variable: fallback_message
+          value_type: string
+          value_selector:
+          - '5004'
+          - fallback_message
+    edges:
+    - id: 5001-source-5002-target
+      type: custom
+      source: '5001'
+      sourceHandle: source
+      target: '5002'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: code
+      zIndex: 0
+    - id: 5002-source-5003-target
+      type: custom
+      source: '5002'
+      sourceHandle: source
+      target: '5003'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: http-request
+      zIndex: 0
+    - id: 5003-source-5004-target
+      type: custom
+      source: '5003'
+      sourceHandle: source
+      target: '5004'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: http-request
+        targetType: code
+      zIndex: 0
+    - id: 5004-source-5005-target
+      type: custom
+      source: '5004'
+      sourceHandle: source
+      target: '5005'
+      targetHandle: target
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: end
+      zIndex: 0
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.65

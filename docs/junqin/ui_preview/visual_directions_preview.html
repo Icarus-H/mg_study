@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>粤教服务 · 双端视觉提案</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efefed;color:#262725;font:15px/1.6 "Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1330px;margin:auto;padding:clamp(16px,4vw,54px)}header,.bar,.options,.caption,.foot,.task,.brand{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{border-bottom:1px solid #bfc0bb;padding-bottom:22px}h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,37px);letter-spacing:-.035em}header p,.foot{color:#555851;font-size:14px}
+.options{gap:6px}button{cursor:pointer;font:inherit;border:1px solid #adafa8;background:transparent;padding:10px 17px;border-radius:5px;color:inherit;white-space:nowrap;min-height:46px}
+button:hover{background:#dddeda}button[aria-pressed=true]{color:white;background:#20211e;border-color:#20211e}button:focus-visible{outline:3px solid #2061d9;outline-offset:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:25px 0}.caption{font-weight:bold;margin-bottom:11px;font-size:17px}.caption small{font-weight:400;color:#5f625b}
+section{min-width:0}.frame{background:white;min-height:428px;overflow:hidden;color:var(--ink);border:1px solid #0002;display:flex;flex-direction:column}
+.bar{padding:18px 5%;font-size:13px;min-height:64px}.brand{font-size:17px;gap:8px}.brand svg{width:25px;height:25px}.brand b{white-space:nowrap}
+.hero{padding:36px 6% 24px;position:relative;flex:1;isolation:isolate}.hero svg{position:absolute;width:56%;bottom:0;right:0;z-index:-1}
+h2{font-size:clamp(31px,3.6vw,51px);line-height:1.29;letter-spacing:-.04em}.hero p{margin:18px 0 28px;max-width:60%;font-size:15px}.link{display:inline-flex;align-items:center;gap:14px;color:white;background:var(--accent);padding:10px 16px;font-size:14px}.link svg{position:static;width:20px;z-index:auto}.line{font-size:14px;padding:14px 6%;display:flex;justify-content:space-between;gap:10px;border-top:1px solid #0002}
+.desk .bar{background:var(--ink);color:white}.work{padding:25px 5%;flex:1}.work h3{font-size:24px}.task{border-bottom:1px solid #0002;padding:15px 0;font-size:14px;gap:10px}.task time{font-size:13px}.task b{flex:1}.task em{font-style:normal;font-size:13px;color:var(--accent);font-weight:bold}.desc{margin-top:4px;font-size:13px;color:#59605f}
+.foot{align-items:flex-start;border-top:1px solid #bfc0bb;padding-top:20px}.foot strong{font-size:18px;color:#252723}.chips{display:flex;gap:6px}.chips span{height:38px;width:65px;border:1px solid #0002;display:block}
+.a{--ink:#123f36;--accent:#a23d2c}.a .site{background:#f7f4ea}.a h2,.a h3,.a .brand{font-family:"Songti SC",SimSun,serif}.a .site .bar{border-bottom:3px double #123f3655}.a .desk .work{background:#fffefa}.a .task:first-of-type{border-top:3px double;margin-top:20px}.a .line{background:#123f36;color:#f7f4ea}
+.b{--ink:#10264a;--accent:#1749b5}.b .site{background:#eaf3ff}.b .frame{border-radius:14px}.b .link{border-radius:24px}.b .hero svg.map{width:49%;bottom:4%;right:1%}.b .line{background:white}.b .desk .bar{background:#1749b5}.b .work{display:grid;grid-template-columns:57% 1fr;gap:18px;align-items:start}.b .task{display:grid;grid-template-columns:1fr auto;gap:3px}.b time{grid-column:1/-1}.b aside{padding:20px 15px;background:#eaf3ff;border-radius:10px;line-height:1.8}.b aside p{font-size:14px;margin:12px 0 24px}.b aside strong{color:var(--accent);font-size:13px}
+.c{--ink:#242321;--accent:#932f42}.c .site{background:#ffdc70}.c .bar{border-bottom:2px solid}.c h2{font-weight:900}.c .hero{padding-top:26px}.c .date{position:absolute;right:7%;top:15%;transform:rotate(6deg);padding:15px 20px;background:#932f42;color:#fff7eb;font-weight:bold;text-align:center}.date b{display:block;font:700 clamp(45px,5vw,76px)/1 Georgia}.c .line{border-top:2px solid;background:#fff9e9}.c .work{background:#faf9f6}.c .task{padding:12px 9px}.c .task.hot{background:#ffdc70}.c h3{font-size:19px;margin-bottom:10px}.c h3.later{margin-top:22px}.c .link{background:#242321}
+@media(max-width:1020px){.grid{grid-template-columns:1fr}main{max-width:780px}header{align-items:start;flex-direction:column}.hero svg{max-height:95%;width:50%}h2{font-size:45px}}
+@media(max-width:560px){.options{width:100%}button{padding:8px 4px;font-size:13px;flex:1}.grid{margin-top:18px}.foot{flex-direction:column}.frame{min-height:0}.bar,.line{font-size:12px;gap:6px}.bar{padding:14px 5%}.brand{font-size:15px}.hero{padding-top:22px;padding-bottom:50px}h2{font-size:32px}.hero p{font-size:14px;max-width:55%;margin:16px 0}.hero svg{width:53%}.b .work{grid-template-columns:1fr}.b .task{display:flex;padding:12px 0;gap:8px}.b aside{padding:12px}.b aside p{margin:6px 0}.task{font-size:13px}.c .date{right:5%;padding:12px;top:25%;font-size:12px}.c .date b{font-size:37px}.caption{font-size:16px}.link{padding:8px 12px}.line{flex-wrap:wrap}.b .hero svg.map{bottom:6%}}
+.hero .link svg{width:20px;height:14px}.b .hero svg.map{width:44%}
+@media(min-width:1021px){section{display:flex;flex-direction:column}.frame{flex:1}.b .hero{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}.b .hero svg.map{bottom:14%}.b .task{padding:10px 0}.hero p{max-width:51%}}
+@media(max-width:560px){.b .hero svg.map{width:46%;bottom:1%}.hero p{max-width:49%}.c .date{top:20%}}
+</style></head>
+<body><main><header><div><h1>双端视觉提案</h1><p>粤教服务 · 设计讨论稿　2026.12.19</p></div>
+<div class="options" role="group" aria-label="选择视觉方向"><button aria-pressed="true">A 学院年鉴</button><button aria-pressed="false">B 航线图</button><button aria-pressed="false">C 校园公告栏</button></div></header>
+<div id="board" aria-live="polite"></div>
+<p style="margin-top:22px;color:#555851;font-size:13px">离线样张 · 仅顶部方向切换可操作。项目、日期和任务为示例。官网 AI 咨询的呈现形式留待会议讨论。</p>
+</main><script>
+const building = `<svg viewBox="0 0 320 270" aria-hidden="true" fill="none" stroke="#123f36" stroke-width="1.6">
+<defs><g id="bay"><path d="M0 0h30v100H0zM4 6h22M4 93h22M8 85V26a7 7 0 0 1 14 0v59zM15 22v63M8 38h14M8 64h14"/></g></defs>
+<circle cx="207" cy="85" r="62" fill="#edc6a1" stroke="none"/>
+<path d="M8 254h312M17 249h303M35 243h285M43 238h277M57 232h263M54 131h255L181 65z" fill="#f7f4ea"/>
+<path d="M69 126h223L181 73zM56 137h254M181 66V28h35l-9 8 9 8h-35"/><circle cx="181" cy="104" r="12"/><path d="M181 95v9l7 4"/>
+<g transform="translate(67 138) scale(.93)"><use href="#bay"/><use href="#bay" x="35"/><use href="#bay" x="70"/><use href="#bay" x="145"/><use href="#bay" x="180"/><use href="#bay" x="215"/><path d="M107 100V51a16 16 0 0 1 32 0v49M123 36v64M107 53h32"/></g></svg>`
+const map = `<svg class="map" viewBox="0 0 280 280" aria-hidden="true"><g fill="none" stroke="#a8c8f7"><circle cx="142" cy="142" r="126"/><ellipse cx="142" cy="142" rx="72" ry="126"/><path d="M16 142h252M142 16v252M33 79q107 33 218 0M33 205q107-33 218 0"/></g>
+<path d="M53 68Q177 14 220 145Q196 230 105 222" fill="none" stroke="#1749b5" stroke-width="3" stroke-dasharray="6 5"/>
+<g fill="white" stroke="#1749b5" stroke-width="4"><circle cx="53" cy="68" r="7"/><circle cx="220" cy="145" r="7"/><circle cx="105" cy="222" r="7"/></g>
+<g font-size="18" fill="#10264a" font-weight="bold"><text x="35" y="100">德国</text><text x="163" y="151">广州</text><text x="76" y="205">新加坡</text></g></svg>`
+const logo = `<svg viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M1 3l12 5v17L1 20zm26 0L15 8v17l12-5z"/></svg>`
+const designs=[
+['学院年鉴','把留学计划<br>写进新一页','校舍线描与纸色留白呼应招生简章。工作台用细线分隔，方便逐行核对。',building,['#f7f4ea','#123f36','#a23d2c']],
+['航线图','从广州出发<br>下一站，留学','官网按目的地浏览，工作台把当前任务和下一步放在一起。',map,['#eaf3ff','#1749b5','#10264a']],
+['校园公告栏','留学说明会<br>周六见','官网突出活动日期，工作台按时间分组，只强调最急的一件事。','<div class="date">十二月<b>26</b>周六</div>',['#ffdc70','#242321','#932f42']]]
+const tasks=[['09:00','请假申请','待审批'],['10:30','签证进度咨询','待跟进'],['14:00','学期成绩','待复核'],['16:30','材料补交','待核对']]
+const buttons=[...document.querySelectorAll('button')]
+function choose(n){
+buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(n===i)))
+const [name,title,copy,art,colors]=designs[n]
+const rows=tasks.map(([time,t,state],i)=>`${n===2&&i===2?'<h3 class="later">下午</h3>':''}<div class="task ${i?'':'hot'}"><time>${time}</time><b>${t}</b><em>${state}</em></div>`).join('')
+document.getElementById('board').innerHTML=`<div class="grid ${'abc'[n]}">
+<section><div class="caption">官网<small>未登录访问态</small></div><div class="frame site">
+<div class="bar"><div class="brand">${logo}<b>粤教服务</b></div><span>留学项目　活动讲座　登录</span></div>
+<div class="hero"><h2>${title}</h2><p>了解新加坡升学与德国双元制项目。</p><span class="link">浏览项目<svg viewBox="0 0 20 14" aria-hidden="true"><path d="M1 7h17m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>${art}</div>
+<div class="line"><b>12 月 26 日 · 项目说明会</b><span>广州　14:00</span></div></div></section>
+<section><div class="caption">工作台<small>班主任视角</small></div><div class="frame desk">
+<div class="bar"><div class="brand">${logo}<b>学生综管</b></div><span>我的待办　消息　林老师</span></div>
+<div class="work"><div><h3>${n===2?'上午':'今日待办'}</h3>${n===2?'':'<p class="desc">12 月 21 日　星期一</p>'}${rows}</div>
+${n===1?'<aside><strong>当前任务</strong><h3>请假审批</h3><p>事假 · 12 月 21 日<br>09:00 至 16:00</p><p>请核对申请时段与课程安排。</p><strong>查看申请详情</strong></aside>':''}</div>
+<div class="line"><b>共 4 项</b><span>审批前请核对申请详情</span></div></div></section></div>
+<div class="foot"><div><strong>${name}</strong><p>${copy}</p></div><div class="chips">${colors.map(c=>'<span style="background:'+c+'" title="'+c+'"></span>').join('')}</div></div>`
+}
+buttons.forEach((b,i)=>b.onclick=()=>choose(i))
+choose(0)
+</script></body></html>

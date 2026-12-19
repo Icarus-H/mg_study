@@ -1,0 +1,63 @@
+{
+  "members": {
+    "junqin": {
+      "backend": "backend/junqin_service/",
+      "frontend": ["frontend/junqin_web/", "frontend/wechat_app/"],
+      "dify": "dify/junqin/",
+      "sql_prefix": "sql/junqin_",
+      "extra": ["backend/gateway/"],
+      "port": 8001
+    },
+    "zenan": {
+      "backend": "backend/zenan_service/",
+      "frontend": ["frontend/zenan_web/"],
+      "dify": "dify/zenan/",
+      "sql_prefix": "sql/zenan_",
+      "port": 8002
+    },
+    "lvqing": {
+      "backend": "backend/lvqing_service/",
+      "frontend": ["frontend/lvqing_web/"],
+      "dify": "dify/lvqing/",
+      "sql_prefix": "sql/lvqing_",
+      "port": 8003
+    },
+    "wenhao": {
+      "backend": "backend/wenhao_service/",
+      "frontend": ["frontend/wenhao_web/"],
+      "dify": "dify/wenhao/",
+      "sql_prefix": "sql/wenhao_",
+      "port": 8004
+    },
+    "junjie": {
+      "backend": "backend/junjie_service/",
+      "frontend": ["frontend/junjie_web/"],
+      "dify": "dify/junjie/",
+      "sql_prefix": "sql/junjie_",
+      "port": 8005
+    },
+    "qimei": {
+      "backend": "backend/qimei_service/",
+      "frontend": ["frontend/qimei_web/"],
+      "dify": "dify/qimei/",
+      "sql_prefix": "sql/qimei_",
+      "port": 8006
+    }
+  },
+  "governance_paths": [
+    "AGENTS.md",
+    "README.md",
+    "docs/",
+    "tools/",
+    ".github/",
+    ".gitignore",
+    ".env.example",
+    "docker-compose.yml"
+  ],
+  "protected_paths": [
+    "backend/shared/",
+    "docs/db_init.sql"
+  ],
+  "usage_doc_dir": "docs/模块功能使用说明",
+  "usage_doc_sections": 10
+}

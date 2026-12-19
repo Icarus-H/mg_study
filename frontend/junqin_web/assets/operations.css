@@ -1,0 +1,193 @@
+/* 桌面工作台的助手。微信页面继续复用原生消息流。 */
+.desk-chat {
+  display: flex;
+  flex-direction: column;
+  height: max(480px, calc(100dvh - 140px));
+  padding: 0 clamp(16px, 2vw, 30px) 22px;
+}
+.desk-chat > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding-block: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.desk-chat h1 { display: flex; align-items: center; gap: 10px; font-size: 20px }
+.desk-chat h1 svg { color: var(--brand) }
+.desk-chat .messages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 26px max(5px, (100% - 800px) / 2) 0;
+}
+.desk-chat .messages:has(.desk-greeting) {
+  display: grid;
+  align-items: center;
+  padding: 12px 0;
+}
+.desk-greeting { text-align: center; overflow-wrap: anywhere }
+.desk-plane { width: clamp(116px, 18vh, 168px); margin-bottom: 12px }
+.desk-greeting h2 { font-size: clamp(21px, 2.1vw, 30px); line-height: 1.4 }
+.desk-greeting p { color: var(--muted); margin-top: 9px }
+.desk-chat .bubble {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 22px;
+}
+.desk-chat .bubble p {
+  max-width: min(88%, 680px);
+  color: var(--ink);
+  background: #f2f5fb;
+  border-radius: 3px 16px 16px;
+  padding: 14px 18px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.desk-chat .bubble.mine { align-items: flex-end }
+.desk-chat .mine p { color: white; background: var(--brand); border-radius: 16px 3px 16px 16px }
+.desk-chat .bubble small { margin-inline-start: 4px; color: var(--muted) }
+.desk-chat .hint { margin-bottom: 1em }
+.desk-prompt { width: min(100%, 800px); margin-inline: auto }
+.desk-questions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px }
+.desk-questions .soft { min-height: 36px; font-size: 13px; padding: 7px 12px }
+.desk-chat:has(.desk-greeting) .desk-questions { justify-content: center; margin-bottom: 20px }
+.desk-prompt form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #cbd7ee;
+  border-radius: 16px;
+  padding: 9px 10px 9px 18px;
+  background: white;
+  box-shadow: 0 4px 16px #25499a0a;
+}
+.desk-prompt form:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--soft) }
+.desk-prompt form input { flex: 1; width: 0; min-width: 0; padding: 8px 0; background: transparent; border: none; outline: none; box-shadow: none }
+.desk-prompt .primary { width: 42px; min-height: 42px; padding: 0; flex: none; border-radius: 12px }
+@media (max-width: 660px) {
+  .desk-chat { height: max(480px, calc(100dvh - 160px)); padding: 0 14px 16px }
+  .desk-greeting p { font-size: 13px }
+  .desk-prompt form input { font-size: 16px }
+  .desk-questions .soft { padding: 6px 10px; min-height: 40px }
+}
+
+/* 管理员按行比对五个连接器，并在原位展开每次尝试的回执。 */
+.ops { container: operations / inline-size; min-width: 0; font-variant-numeric: tabular-nums }
+.ops-title, .ops-title > div, .ops .ops-panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ops-title, .ops .ops-panel { margin-bottom: 20px }
+.ops .ops-panel { padding: 0; overflow: hidden; --edge: clamp(16px, 2cqi, 26px) }
+.ops .ops-panel > header { min-height: 66px; margin: 0; padding: 14px var(--edge) }
+.ops-alert {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 0 var(--edge) 14px;
+  padding: 10px 14px;
+  color: #924b0a;
+  background: #fff6e4;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.ops-panel ul { list-style: none; margin: 0; padding: 0 }
+.ops-panel small { display: block; color: var(--muted); font-size: 12px }
+.ops-panel .ops-error { color: #af382d }
+.ops-labels, .ops-connector, .ops-receipt summary {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  padding: 14px var(--edge);
+}
+.ops-connect-grid, .ops-connector {
+  grid-template-columns: minmax(174px, 1.25fr) minmax(126px, .9fr) minmax(185px, 1.6fr) 120px 100px;
+}
+.ops-log-grid, .ops-receipt summary {
+  grid-template-columns: minmax(130px, 1.8fr) minmax(80px, 1fr) minmax(125px, 1.1fr) minmax(42px, .5fr) minmax(60px, .62fr) minmax(66px, .6fr) minmax(66px, .6fr) 16px;
+  justify-items: start;
+}
+.ops-labels { padding-block: 10px; color: var(--muted); background: #f5f8fd }
+.ops-connect-grid span:last-child { text-align: center }
+.ops-connector + .ops-connector, .ops-receipt + .ops-receipt { border-top: 1px solid var(--line) }
+.ops-name { display: flex; align-items: center; gap: 11px }
+.ops-name strong { font-size: 14px }
+.ops-name small, .ops-health small, .ops-origin small { margin-top: 3px }
+.ops-symbol {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 11px;
+  background: var(--soft);
+  color: var(--brand);
+}
+.ops-connector select { width: 100%; min-width: 0; min-height: 36px; padding: 7px 10px; font-size: 13px }
+.ops-connector select:not([data-behavior="normal"]) { color: #934506; border-color: #eebc75; background: #fff8ed }
+.ops-connector .soft { min-height: 36px; padding: 8px; font-size: 13px }
+.ops-counts { display: flex; flex-wrap: wrap; gap: 3px clamp(10px, 2cqi, 28px); color: var(--muted) }
+.ops-counts b { color: var(--ink); font-size: 15px }
+.ops-error b { color: inherit }
+.ops-receipt summary { cursor: pointer; list-style: none; overflow-wrap: anywhere }
+.ops-receipt summary::-webkit-details-marker { display: none }
+.ops-receipt summary:hover, .ops-receipt[open] summary { background: #f7faff }
+.ops-receipt summary:focus-visible { outline-offset: -3px }
+.ops-receipt summary svg { color: var(--muted) }
+.ops-receipt[open] summary svg { transform: rotate(180deg) }
+.ops-history { background: #f7faff; font-size: 13px; padding: 0 var(--edge) 14px; overflow-wrap: anywhere }
+.ops-history p { color: var(--muted); margin-bottom: 8px }
+.ops-history ol { margin: 0 0 0 6px; padding: 0; list-style: none; border-left: 1px solid #cbd7ee }
+.ops-history li { position: relative; display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 5px 0 5px 14px }
+.ops-history li::before { content: ''; position: absolute; top: 12px; left: -4px; width: 7px; height: 7px; border-radius: 50%; background: #7896e9 }
+@container operations (max-width: 840px) {
+  .ops .ops-panel > header { border-bottom: 1px solid var(--line) }
+  .ops-labels { display: none }
+  .ops-connector { grid-template-columns: 1fr auto; gap: 12px }
+  .ops-health { text-align: right }
+  .ops-counts { grid-column: 1 / -1; justify-content: space-between; background: #f5f8fd; padding: 6px 12px; border-radius: 8px }
+  .ops-connector select, .ops-connector .soft { min-height: 42px }
+  .ops-receipt summary {
+    grid-template-columns: minmax(0, 1fr) auto auto 18px;
+    gap: 9px;
+    grid-template-areas:
+      'origin origin code toggle'
+      'time count latency toggle'
+      'sync reconcile . toggle';
+  }
+  .ops-origin { grid-area: origin }
+  .ops-code { grid-area: code }
+  .ops-receipt summary svg { grid-area: toggle }
+  .ops-receipt summary time { grid-area: time; color: var(--muted) }
+  .ops-attempts { grid-area: count }
+  .ops-latency { grid-area: latency }
+  .ops-receipt summary .badge { grid-area: sync }
+  .ops-receipt summary .badge + .badge { grid-area: reconcile }
+}
+@container operations (max-width: 400px) {
+  .ops-name { gap: 7px }
+  .ops-symbol { display: none }
+  .ops-counts { font-size: 12px; padding: 6px 9px }
+  .ops-health small { max-width: 94px }
+  .ops-receipt summary {
+    grid-template-columns: 1fr auto 16px;
+    grid-template-areas:
+      'origin origin toggle'
+      'time code toggle'
+      'count latency toggle'
+      'sync reconcile toggle';
+  }
+  .ops-title > div { flex-wrap: wrap; gap: 8px }
+  .ops-title button { padding-inline: 10px; font-size: 13px }
+}

@@ -1,0 +1,174 @@
+app:
+  name: M0-08 通知中心
+  mode: workflow
+  icon: '📬'
+  icon_background: '#DCF5EF'
+  description: 仅限内部服务调用，校验事件后提交多渠道发送并返回回执。
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables:
+    - id: 03143562-5e83-467a-a4cb-63d2221e7280
+      name: WENHAO_NOTIFY_KEY
+      description: 导入后填写服务端同名密钥
+      selector: [env, WENHAO_NOTIFY_KEY]
+      value: ''
+      value_type: secret
+  features:
+    file_upload: {enabled: false}
+    opening_statement: ''
+    retriever_resource: {enabled: false}
+    sensitive_word_avoidance: {enabled: false}
+    speech_to_text: {enabled: false}
+    suggested_questions: []
+    suggested_questions_after_answer: {enabled: false}
+    text_to_speech: {enabled: false, language: '', voice: ''}
+  graph:
+    nodes:
+    - id: '8001'
+      type: custom
+      position: {x: 30, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: start
+        title: 开始
+        desc: ''
+        variables:
+          - variable: payload_json
+            label: 通知请求 JSON（含 idempotency_key）
+            type: paragraph
+            required: true
+            max_length: 16000
+            options: []
+    - id: '8002'
+      type: custom
+      position: {x: 370, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 校验事件与接收人
+        desc: ''
+        code_language: python3
+        variables:
+          - {variable: payload_json, value_selector: ['8001', payload_json]}
+        code: |
+          import json
+
+          def main(payload_json):
+              data = json.loads(payload_json)
+              if not isinstance(data, dict) or not data.get("user_id") or not data.get("idempotency_key"):
+                  raise ValueError("缺少接收人或事件幂等键")
+              if not data.get("template_code") and not (data.get("title") and data.get("content")):
+                  raise ValueError("缺少模板或标题和正文")
+              return {"request": json.dumps(data, ensure_ascii=False)}
+        outputs:
+          request: {type: string, children: null}
+    - id: '8003'
+      type: custom
+      position: {x: 710, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: http-request
+        title: 调用统一发送服务
+        desc: ''
+        url: http://host.docker.internal:8000/api/wenhao/notify/send
+        method: post
+        authorization: {type: no-auth}
+        headers: |-
+          Content-Type:application/json
+          X-Service-Key:{{#env.WENHAO_NOTIFY_KEY#}}
+        params: ''
+        body:
+          type: json
+          data:
+            - {key: '', type: text, value: '{{#8002.request#}}'}
+        timeout: {connect: 5, read: 40, write: 10}
+        ssl_verify: true
+        retry_config: {retry_enabled: false, max_retries: 0, retry_interval: 1000}
+    - id: '8004'
+      type: custom
+      position: {x: 1050, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: code
+        title: 解析各渠道回执
+        desc: ''
+        code_language: python3
+        variables:
+          - {variable: body, value_selector: ['8003', body]}
+        code: |
+          import json
+
+          def main(body):
+              try:
+                  obj = json.loads(body)
+                  data = obj["data"]
+                  if obj["code"] != 0 or not isinstance(data, dict):
+                      raise ValueError()
+                  status = data["send_status"]
+                  if any(x.get("mock") for x in data["deliveries"]):
+                      status = "mock_" + status
+                  return {"status": status, "result_json": json.dumps(data, ensure_ascii=False)}
+              except (KeyError, TypeError, ValueError):
+                  return {"status": "error", "result_json": "{}"}
+        outputs:
+          status: {type: string, children: null}
+          result_json: {type: string, children: null}
+    - id: '8005'
+      type: custom
+      position: {x: 1390, y: 200}
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      data:
+        type: end
+        title: 返回执行结果
+        desc: ''
+        outputs:
+          - {variable: status, value_type: string, value_selector: ['8004', status]}
+          - {variable: result_json, value_type: string, value_selector: ['8004', result_json]}
+    edges:
+    - id: 8001-source-8002-target
+      type: custom
+      source: '8001'
+      sourceHandle: source
+      target: '8002'
+      targetHandle: target
+      data: {isInIteration: false, isInLoop: false, sourceType: start, targetType: code}
+      zIndex: 0
+    - id: 8002-source-8003-target
+      type: custom
+      source: '8002'
+      sourceHandle: source
+      target: '8003'
+      targetHandle: target
+      data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: http-request}
+      zIndex: 0
+    - id: 8003-source-8004-target
+      type: custom
+      source: '8003'
+      sourceHandle: source
+      target: '8004'
+      targetHandle: target
+      data: {isInIteration: false, isInLoop: false, sourceType: http-request, targetType: code}
+      zIndex: 0
+    - id: 8004-source-8005-target
+      type: custom
+      source: '8004'
+      sourceHandle: source
+      target: '8005'
+      targetHandle: target
+      data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: end}
+      zIndex: 0
+    viewport: {x: 0, y: 0, zoom: 0.65}

@@ -1,0 +1,70 @@
+.consult {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f0f5f5;
+  color: #143b41;
+  font-size: 28rpx;
+}
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx;
+  background: #fff;
+}
+.line button {
+  margin: 0;
+}
+.log {
+  height: 0;
+  flex: 1;
+}
+.hint,
+.error {
+  padding: 40rpx;
+  text-align: center;
+}
+.error {
+  color: #a53721;
+}
+.msg {
+  margin: 24rpx 36rpx;
+  width: 76%;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.msg text {
+  font-size: 24rpx;
+  color: #577077;
+}
+.msg view {
+  background: #fff;
+  padding: 22rpx;
+  border-radius: 8rpx 24rpx 24rpx;
+  margin: 8rpx 0;
+}
+.msg.user {
+  margin-left: auto;
+  text-align: right;
+}
+.user view {
+  text-align: left;
+  background: #d5f1ea;
+}
+.compose {
+  background: white;
+  padding: 24rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));
+}
+.compose textarea,
+.compose input {
+  width: 100%;
+  background: #edf3f3;
+  padding: 20rpx;
+  box-sizing: border-box;
+  max-height: 180rpx;
+}
+button.send {
+  background: #007465;
+  color: white;
+}

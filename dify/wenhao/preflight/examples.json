@@ -1,0 +1,14 @@
+{
+  "knowledge/search": {"question": "德国公立大学学费政策"},
+  "notify/send": {
+    "title": "待接待咨询",
+    "content": "请前往接待台查看新咨询。",
+    "target_url": "/api/wenhao/web/#reception",
+    "user_id": 1,
+    "notification_type": "reception",
+    "channel": "system",
+    "idempotency_key": "example_reception_001"
+  },
+  "reminders/run": {"dry_run": true},
+  "chat-sessions/{sid}/handoff": {"agent": 1}
+}
