@@ -45,9 +45,21 @@ def _env_bool(name: str, default: bool) -> bool:
     return _env(name, "true" if default else "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _cors_origins(value: str) -> list[str]:
+    origins = [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
+    if any("*" in origin or not origin.startswith(("http://", "https://")) for origin in origins):
+        raise ValueError("QIMEI_CORS_ORIGINS 仅允许具体的 HTTP(S) 来源")
+    return origins
+
+
 class Settings:
     service_name = "qimei_service"
     service_port = int(_env("QIMEI_PORT", _env("PORT", "8006")))
+
+    cors_origins = _cors_origins(_env(
+        "QIMEI_CORS_ORIGINS",
+        "http://localhost:8006,http://127.0.0.1:8006,http://localhost:5173,http://127.0.0.1:5173",
+    ))
 
     # --- MySQL / DB ---
     mysql_host = _env("MYSQL_HOST", "127.0.0.1")

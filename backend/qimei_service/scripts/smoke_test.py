@@ -65,7 +65,8 @@ def login(username: str) -> tuple[str, dict]:
 
 def main() -> int:
     status, payload = http("GET", BASE + "/health")
-    check("health", status == 200 and payload.get("status") == "ok", f"{status} {payload}")
+    check("health", status == 200 and payload.get("code") == 0
+          and (payload.get("data") or {}).get("status") == "ok", f"{status} {payload}")
 
     status, payload = api("GET", "/meta")
     check("meta", status == 200 and payload.get("code") == 0, str(payload)[:300])

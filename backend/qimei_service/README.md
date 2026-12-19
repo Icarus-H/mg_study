@@ -11,8 +11,8 @@
 backend/qimei_service/
 ├─ main.py                 FastAPI 入口：注册 /api/qimei 路由 + 托管前端静态页 /qimei/ + 定时任务生命周期
 ├─ config.py               环境变量配置（.env）
-├─ db.py / models.py       SQLAlchemy 引擎与会话、ORM 模型（含 56 张齐镁扩展表）
-├─ migrations.py           启动自动迁移（仅齐镁自有表：补列 + 建 56 张扩展表 + 种子数据）
+├─ db.py / models.py       SQLAlchemy 引擎与会话、ORM 模型（扩展表见 NEW_TABLES）
+├─ migrations.py           本地启动迁移（补列、建表、种子数据）
 ├─ deps.py                 鉴权（JWT / 开发登录 / 网关头）、角色、数据范围、监护人授权判断
 ├─ clients.py              跨组服务客户端：俊杰审计 / 吕清 LLM / 文浩通知 / 泽南 CRM（默认 Mock 降级）
 ├─ routers/                按模块拆分的 API 路由（含 admin 后台、guardian 监护人只读）
@@ -64,11 +64,15 @@ frontend/qimei_web/
 
 ## 2. 快速启动
 
-前置：Python 3.10+、MySQL 8（本机 3306），数据库 `education_service` 已用 `docs/db_init.sql`、`docs/db_seed.sql` 初始化；本服务启动时会自动建库/补齐扩展表/补列/种子数据。
+使用 Python 3.11+、MySQL 8 和独立虚拟环境。先在仓库根目录执行 `python -m pip install -r backend/qimei_service/requirements.txt`。
+
+- 新测试库按顺序导入 `sql/base_sql` → `sql/base_seed` → `sql/qimei_ddl.sql` → `sql/qimei_seed.sql`。DDL 创建 62 张扩展表，末尾向 5 张基线表添加 28 列，只执行一次。仅种子文件可以重复导入。
+- 已有库先对副本核对 `information_schema.COLUMNS` 和 `migrations.EXTRA_COLUMNS`。只应用缺表的建表语句和缺列的 `ADD COLUMN`，逐项核对类型及默认值。不要整份重放 DDL，`CREATE TABLE IF NOT EXISTS` 也不会为旧表补列。保留原有主键和时间列，不在共享库启动自动迁移。
+- 共享联调在启动前按使用说明第 4 节设置环境变量。网关探测 `GET /health`，预期 HTTP 200、`code=0`、`data.status=ok`。该探针仅表明服务在响应。
 
 ```powershell
-cd D:\mg_study\backend\qimei_service
-# 1) 准备配置（仓库中已有本地演示 .env，可直接修改；敏感值不要提交）
+cd backend\qimei_service
+# 1) 仅在独立演示环境按 .env.example 配置 .env，敏感值不要提交
 # 2) 启动（默认 8006 端口；也支持 QIMEI_PORT 环境变量）
 python -m uvicorn main:app --host 127.0.0.1 --port 8006
 ```
@@ -107,6 +111,9 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8006
 |---|---|---|
 | `MYSQL_HOST/PORT/USER/PASSWORD/DATABASE` 或 `QIMEI_DB_URL` | 本机 education_service | 统一库连接；`QIMEI_DB_URL` 优先级更高 |
 | `QIMEI_PORT` | `8006` | 服务端口 |
+| `QIMEI_CORS_ORIGINS` | HTTP 的 localhost 和 127.0.0.1，端口 5173、8006 | 逗号分隔的前端来源，设置后替换默认列表，禁止通配符 |
+| `QIMEI_SHARED_AUTH_ENABLED` | `true` | 使用统一认证校验会话 |
+| `QIMEI_DIFY_DEMO_ENABLED` | `false` | 仅隔离演示可开启 |
 | `MOCK_BASE_SERVICES` | `true` | 跨组服务（审计/LLM/通知/CRM）走本地 Mock 降级，不写别人库表 |
 | `LVQING_BASE_URL` / `WENHAO_BASE_URL` / `JUNJIE_BASE_URL` / `ZENAN_BASE_URL` | 见示例 | 真实联调地址（`MOCK_BASE_SERVICES=false` 且配置后生效） |
 | `ZENAN_LEAD_PUSH_PATH` | `/api/zenan/crm/lead` | 泽南 CRM 线索推送路径（**接口待泽南提供**） |
@@ -225,14 +232,14 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8006
 - **P0 阳光服务链（进度追踪增强）**：`POST /progress/{id}/events` 节点事件留痕；`GET /progress/sla-alerts`、`POST /progress/sla-alerts/scan` 超时未更新/预计完成逾期预警并通知学生与班主任；`/progress/documents` 文书版本（草稿→学生确认→监护人确认→定稿/驳回）与学生/监护人确认；`/progress/handovers` 顾问交接快照（摘要/待办/风险/文件，接手人确认，学生收到通知）；`GET /progress/sla-alerts` 已并入定时任务扫描。
 - **监护人可见范围（`guardian`）**：`student_guardian_authorization.visible_scopes` 控制可读范围（`progress`/`documents`/`tasks`/`materials`/`applications`/`communications`/`offers`/`predeparture`/`fees`）；`GET /guardian/children/{sid}/overview` 只返回授权范围，前端监护页按范围渲染；工作区本身仍拒绝监护人访问（`require_non_guardian`）。
 - **跨组协作**：AI 竞争力/文书（`lvqing` LLM）、审计（`junjie`）、通知（`wenhao`）均走统一客户端 + Mock 降级；学生确认/监护人确认/顾问交接/发证均发站内消息。
-- **建表脚本**：`sql/qimei_ddl.sql`（既有扩展表 + 既有 qimei 表新增列；按用户明确许可已在本轮同步 `student_chat_session_summary`、`student_memory`、`student_ai_usage_log` 三张表及指标列，并补齐其余此前缺失的扩展表，当前 DDL 与 `models.NEW_TABLES` 的 59 张表完全对齐，脚本可幂等执行）、`sql/qimei_seed.sql`（知识库/政策/视频/服务目录默认数据，`INSERT IGNORE`）；启动迁移会自动建表补列并执行 `seed_service.seed_all`。
+- **建表脚本**：新测试库按第 2 节顺序导入。扩展表见 `sql/qimei_ddl.sql`，默认知识库、政策、视频和服务目录见 `sql/qimei_seed.sql`。
 - **前端**：`frontend/qimei_web/workspace.js` 提供透明申请管理中心、学生数字档案、团队、任务、材料/邮箱/纪要、AI 文书与真实性、全生命周期、费用与质量指标页面（学生/员工视角分权，监护人页可见范围渲染）；`app.js` 接入新页面。详细操作见 `docs/模块功能使用说明/M4-02-04-10_学生留学服务五大痛点透明化_使用说明.md`。
 
 ## 6. 数据表与跨模块关系
 
 **复用公共库表（只读）**：`sys_user`、`sys_role`、`student_info`、`academic_deadline`、`student_psych_profile`、`student_psych_record`、`student_psych_alert`、`application_progress`、`overseas_life_knowledge`、`student_score`、`student_admin_service`、`course_project`、`intent_config`。
 
-**本服务新增（自动创建；当前 `models.NEW_TABLES` 共 56 张，含本轮新增 2 张记忆表）**：
+**本服务新增（完整列表见 `models.NEW_TABLES`）**：
 - 对话与提醒：`student_chat_session`、`student_chat_message`、`student_chat_flow`、`student_notify_outbox`、`student_custom_reminder`
 - 学生助手记忆：`student_chat_session_summary`、`student_memory`
 - 心理与关怀：`emotion_knowledge`、`wellbeing_content`
@@ -247,7 +254,7 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8006
 - 全生命周期：`student_lifecycle`、`student_stage_deliverable`、`student_offer`、`student_pre_departure_item`、`student_overseas_resource`
 - 透明费用与质量：`service_catalog`、`student_service_contract`、`student_charge_item`、`student_satisfaction`
 
-**对公共表的唯一结构改动**（幂等补列，不改他人代码/文件）：`student_psych_alert` 增加 `is_false_positive`、`emotion_degree`、`handover_user_id`、`handover_role`、`handover_at`；`student_psych_profile` 增加 `emotion_degree` 与定时推送去重时间列；`academic_deadline` 增加 `country`、`exam_name`；`student_psych_record` 增加 `emotion_degree`、`source`、`session_id`、`message_id`；`student_notify_outbox` 增加 `is_read`、`read_at`。
+**齐镁负责的基线表**：心理预警、画像和记录补充情绪、转接与提醒字段，学业节点补充国家与考试名称，申请进度补充时限、提交信息、状态与优先级。具体类型和默认值见 `migrations.EXTRA_COLUMNS`。
 
 **跨组依赖**
 
@@ -301,9 +308,9 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8006
 5. 生活知识/政策/视频/网络热梗为演示内容，正式使用前请按国家/学校更新并补充权威来源。
 6. 五大痛点扩展中的 AI 能力（竞争力分析/选校策略/文书生成润色审查/沟通纪要/档案 AI 汇总/真实性 AI 核查）默认走本地结构化生成 + 吕清 `llm_invoke`（Mock 降级），接入真实 LLM 后需回归并保留人工确认流程；AI 生成不自动生效，必须经过 `confirm`/`review`/`publish` 才进入学生可见状态，所有 AI 调用写 `ai_audit_log`。
 7. 申请邮箱协作（`/workspace/email-digests` 等）当前为人工登记 + LLM/AI 摘要，不直接接入邮箱 IMAP；真实邮箱授权接入时可在既有授权记录上扩展。
-8. 五大痛点扩展跨模块调用：`clients.py` 中对 `junjie` 审计、`wenhao` 通知、`lvqing` LLM 均有 Mock 降级；生产环境关闭 Mock 后需按 `backend/shared/README.md` 联调，并在 `sql/qimei_ddl.sql` 基础上执行一次迁移（重复执行 `CREATE TABLE IF NOT EXISTS` / `ADD COLUMN` 安全）。
+8. 五大痛点扩展跨模块调用：联调前核对审计、通知、模型服务地址与回执。数据库已按第 2 节初始化后无需再次运行迁移。
 9. 监护人仅可查看 `student_guardian_authorization.visible_scopes` 授权范围内数据；未设置范围时默认仅 `progress` + `documents`；`/workspace` 等学生本人数据接口监护人不可访问。
-10. 学生助手记忆为本地优先方案：结构化规则摘要、显式“记住…”直接生效、自然语句候选需确认、本地关键词/同义词 + IDF 检索；记忆抽取 / 摘要 / 检索不调用外部 LLM 或向量模型；隐私策略批准后，DeepSeek 兜底在 `QIMEI_MEMORY_EXTERNAL_ENABLED=true` 时可接收二次脱敏的上下文与兜底问题，关闭后恢复公共问法白名单；前端已有“我的记忆”页，候选提取为规则匹配（有漏提/误提可能）；`sql/qimei_ddl.sql` 已按许可同步本轮 3 张表及指标列并补齐其余缺失扩展表（与 `models.NEW_TABLES` 59 张对齐）；线上提示注入防护仍需真实模型评测。
+10. 学生助手记忆为本地优先方案：结构化规则摘要、显式“记住…”直接生效、自然语句候选需确认、本地关键词/同义词 + IDF 检索；记忆抽取 / 摘要 / 检索不调用外部 LLM 或向量模型；隐私策略批准后，DeepSeek 兜底在 `QIMEI_MEMORY_EXTERNAL_ENABLED=true` 时可接收二次脱敏的上下文与兜底问题，关闭后恢复公共问法白名单；前端已有“我的记忆”页，候选提取为规则匹配（有漏提/误提可能）；线上提示注入防护仍需真实模型评测。
 
 ## C2 考务、任务、额外费用通知
 

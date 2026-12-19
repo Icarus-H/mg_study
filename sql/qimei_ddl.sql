@@ -1,10 +1,12 @@
 -- 文件: sql/qimei_ddl.sql
 -- 说明: qimei 增量 DDL（只增不改删；MySQL 8.0 / utf8mb4_unicode_ci / InnoDB，不建物理外键）
+-- 仅供新库在 base_sql、base_seed 后执行一次。末尾的 ADD COLUMN 不可重放。
+-- 已有库按 information_schema.COLUMNS 与 migrations.EXTRA_COLUMNS 比对，只补缺失项。
 USE `education_service`;
 SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `emotion_knowledge` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `code` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `emotion_tag` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `category` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -18,13 +20,13 @@ CREATE TABLE IF NOT EXISTS `emotion_knowledge` (
   `is_crisis` int NOT NULL,
   `status` int NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `code` (`code`)
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `overseas_promo_video` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `video_url` varchar(512) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -32,12 +34,12 @@ CREATE TABLE IF NOT EXISTS `overseas_promo_video` (
   `description` text COLLATE utf8mb4_unicode_ci,
   `status` int NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `overseas_study_policy` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `summary` text COLLATE utf8mb4_unicode_ci,
@@ -47,12 +49,12 @@ CREATE TABLE IF NOT EXISTS `overseas_study_policy` (
   `video_url` varchar(512) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` int NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `service_catalog` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `service_code` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `category` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -68,13 +70,13 @@ CREATE TABLE IF NOT EXISTS `service_catalog` (
   `active` int NOT NULL,
   `created_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `service_code` (`service_code`)
 ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_access_log` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint DEFAULT NULL,
   `student_id` bigint DEFAULT NULL,
   `action` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -88,7 +90,7 @@ CREATE TABLE IF NOT EXISTS `student_access_log` (
 ) ENGINE=InnoDB AUTO_INCREMENT=82 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_application_email` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `email_address` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -101,13 +103,14 @@ CREATE TABLE IF NOT EXISTS `student_application_email` (
   `note` text COLLATE utf8mb4_unicode_ci,
   `created_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `revision` INT NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   KEY `ix_student_application_email_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_application_task` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `task_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -123,7 +126,8 @@ CREATE TABLE IF NOT EXISTS `student_application_task` (
   `reminder_sent_date` date DEFAULT NULL,
   `created_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `origin_key` VARCHAR(80),
   PRIMARY KEY (`id`),
   KEY `ix_student_application_task_student_id` (`student_id`),
   KEY `ix_student_application_task_owner_id` (`owner_id`),
@@ -131,7 +135,7 @@ CREATE TABLE IF NOT EXISTS `student_application_task` (
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_authenticity_check` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `target_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `target_id` bigint NOT NULL,
@@ -145,14 +149,14 @@ CREATE TABLE IF NOT EXISTS `student_authenticity_check` (
   `source_evidence` json DEFAULT NULL,
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_authenticity_check_target_id` (`target_id`),
   KEY `ix_student_authenticity_check_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_charge_item` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `contract_id` bigint DEFAULT NULL,
   `student_id` bigint NOT NULL,
   `item_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -168,13 +172,17 @@ CREATE TABLE IF NOT EXISTS `student_charge_item` (
   `note` text COLLATE utf8mb4_unicode_ci,
   `created_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `revision` INT NOT NULL DEFAULT 1,
+  `currency` VARCHAR(3) NOT NULL DEFAULT 'CNY',
+  `decision` VARCHAR(16),
+  `terms_version` INT NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   KEY `ix_student_charge_item_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_chat_flow` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `session_id` bigint DEFAULT NULL,
   `flow_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -183,38 +191,41 @@ CREATE TABLE IF NOT EXISTS `student_chat_flow` (
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `expires_at` datetime DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_chat_flow_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_chat_message` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `session_id` bigint NOT NULL,
   `student_id` bigint NOT NULL,
   `role` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `content` text COLLATE utf8mb4_unicode_ci NOT NULL,
   `intent_code` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `memory_excluded` INT,
   PRIMARY KEY (`id`),
   KEY `ix_student_chat_message_session_id` (`session_id`),
   KEY `ix_student_chat_message_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=197 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_chat_session` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `last_intent` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `preferred_language` VARCHAR(16),
+  `memory_after_id` BIGINT,
   PRIMARY KEY (`id`),
   KEY `ix_student_chat_session_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=62 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_communication_record` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `channel` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -231,13 +242,13 @@ CREATE TABLE IF NOT EXISTS `student_communication_record` (
   `decisions` json DEFAULT NULL,
   `source` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_communication_record_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_competitiveness_analysis` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `summary` text COLLATE utf8mb4_unicode_ci,
@@ -256,7 +267,7 @@ CREATE TABLE IF NOT EXISTS `student_competitiveness_analysis` (
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_consultant_handover` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `from_user_id` bigint NOT NULL,
   `to_user_id` bigint NOT NULL,
@@ -271,14 +282,14 @@ CREATE TABLE IF NOT EXISTS `student_consultant_handover` (
   `accepted_by` bigint DEFAULT NULL,
   `accepted_at` datetime DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_consultant_handover_to_user_id` (`to_user_id`),
   KEY `ix_student_consultant_handover_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_custom_reminder` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `remind_at` datetime NOT NULL,
@@ -288,13 +299,14 @@ CREATE TABLE IF NOT EXISTS `student_custom_reminder` (
   `sent_at` datetime DEFAULT NULL,
   `related_id` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `timezone` VARCHAR(40) NOT NULL DEFAULT 'Asia/Shanghai',
   PRIMARY KEY (`id`),
   KEY `ix_student_custom_reminder_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_deadline_reminder_log` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `deadline_id` bigint NOT NULL,
   `remind_days_before` int NOT NULL,
@@ -306,19 +318,19 @@ CREATE TABLE IF NOT EXISTS `student_deadline_reminder_log` (
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_deadline_setting` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `deadline_id` bigint NOT NULL,
   `enabled` int NOT NULL,
   `remind_days` json DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_student_deadline` (`student_id`,`deadline_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_document` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `doc_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -339,7 +351,7 @@ CREATE TABLE IF NOT EXISTS `student_document` (
   `reject_reason` text COLLATE utf8mb4_unicode_ci,
   `uploaded_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `outline` text COLLATE utf8mb4_unicode_ci,
   `ai_generated` int NOT NULL DEFAULT '0',
   `ai_model` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -353,7 +365,7 @@ CREATE TABLE IF NOT EXISTS `student_document` (
 ) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_document_confirmation` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `document_id` bigint NOT NULL,
   `student_id` bigint NOT NULL,
   `confirmer_user_id` bigint NOT NULL,
@@ -366,7 +378,7 @@ CREATE TABLE IF NOT EXISTS `student_document_confirmation` (
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_document_strategy` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `doc_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -380,13 +392,13 @@ CREATE TABLE IF NOT EXISTS `student_document_strategy` (
   `confirmed_by` bigint DEFAULT NULL,
   `confirmed_at` datetime DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_document_strategy_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_email_digest` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `email_account_masked` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -403,13 +415,14 @@ CREATE TABLE IF NOT EXISTS `student_email_digest` (
   `source` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `related_email_id` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `task_id` BIGINT,
   PRIMARY KEY (`id`),
   KEY `ix_student_email_digest_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_exam_application` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `exam_name` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -420,13 +433,13 @@ CREATE TABLE IF NOT EXISTS `student_exam_application` (
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `source` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_exam_application_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_guardian_authorization` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `guardian_user_id` bigint NOT NULL,
   `relation` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -436,7 +449,7 @@ CREATE TABLE IF NOT EXISTS `student_guardian_authorization` (
   `authorized_at` datetime DEFAULT NULL,
   `expires_at` datetime DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `visible_scopes` json DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `ix_student_guardian_authorization_guardian_user_id` (`guardian_user_id`),
@@ -444,7 +457,7 @@ CREATE TABLE IF NOT EXISTS `student_guardian_authorization` (
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_high_risk_alert` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `risk_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `risk_level` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -458,13 +471,13 @@ CREATE TABLE IF NOT EXISTS `student_high_risk_alert` (
   `source` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `resolved_time` datetime DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_high_risk_alert_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_human_handover` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `source_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `reason` text COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -475,13 +488,13 @@ CREATE TABLE IF NOT EXISTS `student_human_handover` (
   `accepted_at` datetime DEFAULT NULL,
   `closed_at` datetime DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_human_handover_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_life_interest` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `keyword` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -492,26 +505,26 @@ CREATE TABLE IF NOT EXISTS `student_life_interest` (
   `consultant_id` bigint DEFAULT NULL,
   `note` text COLLATE utf8mb4_unicode_ci,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_life_interest_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_lifecycle` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `current_stage` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `stage_started_at` datetime DEFAULT NULL,
   `notes` text COLLATE utf8mb4_unicode_ci,
   `updated_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `ix_student_lifecycle_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_material` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `material_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -528,14 +541,15 @@ CREATE TABLE IF NOT EXISTS `student_material` (
   `previous_id` bigint DEFAULT NULL,
   `uploaded_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `task_id` BIGINT,
   PRIMARY KEY (`id`),
   KEY `ix_student_material_application_id` (`application_id`),
   KEY `ix_student_material_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_notify_outbox` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint NOT NULL,
   `notification_type` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -555,7 +569,7 @@ CREATE TABLE IF NOT EXISTS `student_notify_outbox` (
 ) ENGINE=InnoDB AUTO_INCREMENT=109 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_offer` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `school` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -573,13 +587,14 @@ CREATE TABLE IF NOT EXISTS `student_offer` (
   `decided_at` datetime DEFAULT NULL,
   `decided_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `revision` INT NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   KEY `ix_student_offer_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_operation_log` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `application_id` bigint DEFAULT NULL,
   `target_table` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -594,7 +609,7 @@ CREATE TABLE IF NOT EXISTS `student_operation_log` (
 ) ENGINE=InnoDB AUTO_INCREMENT=95 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_overseas_resource` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `category` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -606,12 +621,12 @@ CREATE TABLE IF NOT EXISTS `student_overseas_resource` (
   `is_third_party` int NOT NULL,
   `status` int NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_pre_departure_item` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `category` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -626,13 +641,13 @@ CREATE TABLE IF NOT EXISTS `student_pre_departure_item` (
   `document_url` varchar(512) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `source` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_pre_departure_item_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_profile_detail` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `gpa` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `language_scores` json DEFAULT NULL,
@@ -648,13 +663,13 @@ CREATE TABLE IF NOT EXISTS `student_profile_detail` (
   `confirmed_at` datetime DEFAULT NULL,
   `updated_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `ix_student_profile_detail_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_progress_event` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `progress_id` bigint NOT NULL,
   `student_id` bigint NOT NULL,
   `event_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -671,7 +686,7 @@ CREATE TABLE IF NOT EXISTS `student_progress_event` (
 ) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_progress_sla_log` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `progress_id` bigint NOT NULL,
   `student_id` bigint NOT NULL,
   `level` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -683,7 +698,7 @@ CREATE TABLE IF NOT EXISTS `student_progress_sla_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_referral` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `referrer_student_id` bigint NOT NULL,
   `referral_code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `referee_name` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -700,7 +715,7 @@ CREATE TABLE IF NOT EXISTS `student_referral` (
   `enrolled_at` datetime DEFAULT NULL,
   `rewarded_at` datetime DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `referral_code` (`referral_code`),
   UNIQUE KEY `referrer_discount_code` (`referrer_discount_code`),
@@ -709,7 +724,7 @@ CREATE TABLE IF NOT EXISTS `student_referral` (
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_satisfaction` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `contract_id` bigint DEFAULT NULL,
   `score` int NOT NULL,
@@ -722,7 +737,7 @@ CREATE TABLE IF NOT EXISTS `student_satisfaction` (
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_service_contract` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `service_id` bigint DEFAULT NULL,
   `service_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -747,14 +762,17 @@ CREATE TABLE IF NOT EXISTS `student_service_contract` (
   `notes` text COLLATE utf8mb4_unicode_ci,
   `created_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `revision` INT NOT NULL DEFAULT 1,
+  `currency` VARCHAR(3) NOT NULL DEFAULT 'CNY',
+  `decision` VARCHAR(16),
   PRIMARY KEY (`id`),
   UNIQUE KEY `contract_no` (`contract_no`),
   KEY `ix_student_service_contract_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_stage_deliverable` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `stage` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -768,13 +786,14 @@ CREATE TABLE IF NOT EXISTS `student_stage_deliverable` (
   `reject_reason` text COLLATE utf8mb4_unicode_ci,
   `evidence_url` varchar(512) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `revision` INT NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   KEY `ix_student_stage_deliverable_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_team_member` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `user_id` bigint DEFAULT NULL,
   `team_role` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -785,7 +804,7 @@ CREATE TABLE IF NOT EXISTS `student_team_member` (
   `removed_at` datetime DEFAULT NULL,
   `note` text COLLATE utf8mb4_unicode_ci,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_student_team_member` (`student_id`,`user_id`,`team_role`),
   KEY `ix_student_team_member_student_id` (`student_id`),
@@ -793,19 +812,19 @@ CREATE TABLE IF NOT EXISTS `student_team_member` (
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_upsell_consent` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `consent` int NOT NULL,
   `contact_preference` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `last_prompt_time` datetime DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_upsell_lead` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `interest_type` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `intended_country` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -815,13 +834,13 @@ CREATE TABLE IF NOT EXISTS `student_upsell_lead` (
   `zenan_lead_id` bigint DEFAULT NULL,
   `push_response` text COLLATE utf8mb4_unicode_ci,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_upsell_lead_student_id` (`student_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `wellbeing_content` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `content_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -831,7 +850,7 @@ CREATE TABLE IF NOT EXISTS `wellbeing_content` (
   `source` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` int NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -839,7 +858,7 @@ CREATE TABLE IF NOT EXISTS `wellbeing_content` (
 
 -- 生活支持：学生社区帖子（贴吧式，公开帖可回复，私密帖仅作者可见）
 CREATE TABLE IF NOT EXISTS `student_life_forum_post` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `category` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -851,7 +870,7 @@ CREATE TABLE IF NOT EXISTS `student_life_forum_post` (
   `author_ip_country` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` int NOT NULL DEFAULT 1,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_life_forum_post_student_id` (`student_id`),
   KEY `ix_student_life_forum_post_country` (`country`),
@@ -861,7 +880,7 @@ CREATE TABLE IF NOT EXISTS `student_life_forum_post` (
 
 -- 生活支持：学生社区回复（公开帖下所有人可见，回复人/楼主可删）
 CREATE TABLE IF NOT EXISTS `student_life_forum_reply` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `post_id` bigint NOT NULL,
   `student_id` bigint NOT NULL,
   `author_username` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -870,7 +889,7 @@ CREATE TABLE IF NOT EXISTS `student_life_forum_reply` (
   `content` text COLLATE utf8mb4_unicode_ci NOT NULL,
   `status` int NOT NULL DEFAULT 1,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_life_forum_reply_post_id` (`post_id`),
   KEY `ix_student_life_forum_reply_student_id` (`student_id`)
@@ -878,7 +897,7 @@ CREATE TABLE IF NOT EXISTS `student_life_forum_reply` (
 
 -- 学生助手上下文与长期记忆：会话滚动摘要
 CREATE TABLE IF NOT EXISTS `student_chat_session_summary` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `session_id` bigint NOT NULL,
   `student_id` bigint NOT NULL,
   `summary` text COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -888,7 +907,7 @@ CREATE TABLE IF NOT EXISTS `student_chat_session_summary` (
   `message_count` int NOT NULL DEFAULT 0,
   `source` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'rule',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `ix_student_chat_session_summary_session_id` (`session_id`),
   KEY `ix_student_chat_session_summary_student_id` (`student_id`)
@@ -896,7 +915,7 @@ CREATE TABLE IF NOT EXISTS `student_chat_session_summary` (
 
 -- 学生助手通用长期记忆（心理/高危内容不入此表）
 CREATE TABLE IF NOT EXISTS `student_memory` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `kind` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'fact',
   `content` text COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -915,7 +934,7 @@ CREATE TABLE IF NOT EXISTS `student_memory` (
   `last_recalled_at` datetime DEFAULT NULL,
   `recall_count` int NOT NULL DEFAULT 0,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_memory_student_id` (`student_id`),
   KEY `ix_student_memory_source_message_id` (`source_message_id`),
@@ -924,7 +943,7 @@ CREATE TABLE IF NOT EXISTS `student_memory` (
 
 -- 学生助手大模型兜底调用台账（含上下文/缓存指标）
 CREATE TABLE IF NOT EXISTS `student_ai_usage_log` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `scene` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
   `model` varchar(80) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
@@ -946,7 +965,7 @@ CREATE TABLE IF NOT EXISTS `student_ai_usage_log` (
 
 -- 以下为 models.NEW_TABLES 中此前尚未写入 DDL 的既有扩展表（按当前模型补齐）
 CREATE TABLE IF NOT EXISTS `student_knowledge_evidence` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `school` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `project` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -975,12 +994,12 @@ CREATE TABLE IF NOT EXISTS `student_care_preference` (
   `timezone` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
   `use_scores` int NOT NULL,
   `skip_date` date DEFAULT NULL,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`student_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_community_action` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `action` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `target_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -989,12 +1008,15 @@ CREATE TABLE IF NOT EXISTS `student_community_action` (
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `reason` varchar(300) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `result` VARCHAR(300),
+  `reviewed_by` BIGINT,
+  `reviewed_at` DATETIME,
   PRIMARY KEY (`id`),
   KEY `ix_student_community_action_student_id` (`student_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_decision` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `actor_id` bigint NOT NULL,
   `object_type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1009,7 +1031,7 @@ CREATE TABLE IF NOT EXISTS `student_decision` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_notify_event` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `event_key` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
   `kind` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `source_id` bigint NOT NULL,
@@ -1026,7 +1048,7 @@ CREATE TABLE IF NOT EXISTS `student_notify_event` (
   `receipts` json NOT NULL,
   `revision` int NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `ix_student_notify_event_event_key` (`event_key`),
   UNIQUE KEY `ix_student_notify_event_log_id` (`log_id`),
@@ -1034,7 +1056,7 @@ CREATE TABLE IF NOT EXISTS `student_notify_event` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_forum_private_message` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `sender_student_id` bigint NOT NULL,
   `receiver_student_id` bigint NOT NULL,
   `sender_username` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1047,7 +1069,7 @@ CREATE TABLE IF NOT EXISTS `student_forum_private_message` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `overseas_school_knowledge` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `name` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
   `country` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `city` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -1056,12 +1078,12 @@ CREATE TABLE IF NOT EXISTS `overseas_school_knowledge` (
   `keywords` varchar(512) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` int NOT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_knowledge_gap` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `session_id` bigint DEFAULT NULL,
   `question` text COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1070,22 +1092,93 @@ CREATE TABLE IF NOT EXISTS `student_knowledge_gap` (
   `answer` text COLLATE utf8mb4_unicode_ci,
   `handled_by` bigint DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_knowledge_gap_student_id` (`student_id`),
   KEY `ix_student_knowledge_gap_session_id` (`session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `student_chat_feedback` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `message_id` bigint NOT NULL,
   `student_id` bigint NOT NULL,
   `rating` int NOT NULL,
   `comment` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_student_chat_feedback_message_id` (`message_id`),
   KEY `ix_student_chat_feedback_student_id` (`student_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `student_offer_change` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `student_id` bigint NOT NULL,
+  `offer_id` bigint NOT NULL,
+  `revision` int NOT NULL,
+  `original` varchar(16) NOT NULL,
+  `requested` varchar(16) NOT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'pending',
+  `reference` varchar(120) DEFAULT NULL,
+  `reviewed_by` bigint DEFAULT NULL,
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_student_id` (`student_id`),
+  KEY `idx_offer_id` (`offer_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `student_forum_chat_setting` (
+  `student_id` bigint NOT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `anti_harassment` tinyint(1) NOT NULL DEFAULT 0,
+  `show_online` tinyint(1) NOT NULL DEFAULT 1,
+  `last_seen` datetime DEFAULT NULL,
+  PRIMARY KEY (`student_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `student_forum_chat_read` (
+  `student_id` bigint NOT NULL,
+  `peer_id` bigint NOT NULL,
+  `read_through_id` bigint NOT NULL,
+  PRIMARY KEY (`student_id`, `peer_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 以下 5 张基线表由 qimei 维护。仅新库执行一次，已有列切勿重复添加。
+ALTER TABLE `student_psych_alert`
+  ADD COLUMN `is_false_positive` INT NOT NULL DEFAULT 0,
+  ADD COLUMN `emotion_degree` VARCHAR(16),
+  ADD COLUMN `handover_user_id` BIGINT,
+  ADD COLUMN `handover_role` VARCHAR(32),
+  ADD COLUMN `handover_at` DATETIME;
+
+ALTER TABLE `academic_deadline`
+  ADD COLUMN `country` VARCHAR(64),
+  ADD COLUMN `exam_name` VARCHAR(128);
+
+ALTER TABLE `student_psych_profile`
+  ADD COLUMN `emotion_degree` VARCHAR(16),
+  ADD COLUMN `last_morning_greeting_date` DATE,
+  ADD COLUMN `last_class_reminder_date` DATE,
+  ADD COLUMN `last_silence_recall_time` DATETIME,
+  ADD COLUMN `last_mood_check_date` DATE;
+
+ALTER TABLE `student_psych_record`
+  ADD COLUMN `emotion_degree` VARCHAR(16),
+  ADD COLUMN `source` VARCHAR(32),
+  ADD COLUMN `session_id` BIGINT,
+  ADD COLUMN `message_id` BIGINT;
+
+ALTER TABLE `application_progress`
+  ADD COLUMN `sla_days` INT NOT NULL DEFAULT 7,
+  ADD COLUMN `country` VARCHAR(64),
+  ADD COLUMN `degree` VARCHAR(64),
+  ADD COLUMN `intake` VARCHAR(64),
+  ADD COLUMN `application_no` VARCHAR(128),
+  ADD COLUMN `portal_url` VARCHAR(512),
+  ADD COLUMN `submitted_at` DATETIME,
+  ADD COLUMN `submitted_by` BIGINT,
+  ADD COLUMN `confirmation_email` VARCHAR(255),
+  ADD COLUMN `app_status` VARCHAR(16) NOT NULL DEFAULT 'active',
+  ADD COLUMN `notes` TEXT,
+  ADD COLUMN `priority` VARCHAR(16) DEFAULT 'normal';
