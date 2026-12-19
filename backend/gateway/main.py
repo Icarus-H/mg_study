@@ -12,7 +12,6 @@ from starlette.exceptions import HTTPException
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
-HOST = os.getenv("GATEWAY_HOST", "127.0.0.1")
 PORT = int(os.getenv("GATEWAY_PORT", "8000"))
 MEMBERS = ("junqin", "zenan", "lvqing", "wenhao", "junjie", "qimei")
 UPSTREAMS = {
@@ -128,4 +127,4 @@ for directory in ("junqin_web", "wechat_app"):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host=HOST, port=PORT)
+    uvicorn.run(app, host="127.0.0.1", port=PORT)
