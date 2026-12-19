@@ -1,10 +1,14 @@
-# EX-01_audit_review / EX-02_profile_extract / EX-04_rule_edit / EX-05_report_polish — Dify 工作流（独立模型审计 / 信息抽取 / 规则修改 / 报告润色）
+# EX-01_audit_review / EX-02_profile_extract / EX-04_rule_edit / EX-05_report_polish / EX-06~EX-09 — Dify 工作流（审计 / 信息抽取 / 规则修改 / 报告润色 / 报告叙述 / 查询解析 / 录入解析 / 维度判断）
 
-本目录放三个 Dify 工作流 DSL（`version: 0.5.0`），可在 Dify 共享实例里直接导入：
+本目录放 Dify 工作流 DSL（`version: 0.5.0`），可在 Dify 共享实例里直接导入：
 - `EX-01_audit_review.yml`：独立模型审计（只读复核，见下文）。
 - `EX-02_profile_extract.yml`：M1-02 信息抽取的 LLM 通道（只抽取，不推荐、不写库，见文末）。
 - `EX-04_rule_edit.yml`：M1-05 规则修改的 LLM 通道（把自然语言修改意见转成结构化规则草案，只出草案、不写库，见文末）。
 - `EX-05_report_polish.yml`：M1-06 研判报告推荐理由润色（只改写文本，不改结论、不写库，见文末）。
+- `EX-06_report_generate.yml`：M1-06 报告叙述生成（规则结论唯一裁决，LLM 只改写叙述，失败回退模板）。
+- `EX-07_lead_query_parse.yml`：M3-02 自然语言查询补漏（规则优先，权限服务端强制）。
+- `EX-08_lead_intake.yml`：M3-01 意向客户录入解析（只预览，不写库）。
+- `EX-09_profile_dimension_judge.yml`：M1-03 画像维度 LLM 判断（字段先脱敏，只出判断，不落库）。
 
 ## EX-01_audit_review — 独立模型审计工作流（Dify）
 
@@ -229,6 +233,45 @@ M1-01 的语音输入直接调用 Dify 内置接口 `POST {dify_base_url}/v1/aud
 6. 重启 `zenan_service`，调 `POST /api/zenan/reports/generate`（`polish=true`）验证 `data.llm_mode == "dify"` 且 `report.llm.ok == true`；失败时 `llm_mode="template"`、`llm.error` 记录原因。
 
 独立测试工作流（不经后台）：在 Dify「运行」面板填 `brief`（见上表字段的 JSON），预期 `outputs.reasons` 为 JSON 数组且不含内部口径词。
+
+## EX-06_report_generate — 报告叙述生成工作流（Dify）
+
+`EX-06_report_generate.yml` 是 M1-06 报告的 LLM 通道：把规则研判简报改写成面向顾问/客户的可读叙述（`summary` + `sections`）。规则结论是唯一裁决，LLM 不改结论、不新增通道/院校/项目、不编造、不承诺；不写库。
+
+流程：`开始(brief) → 整理报告简报(Code) → 报告叙述模型(LLM) → 结果规范化(Code) → 结束`。
+
+- 开始输入：`brief`（paragraph，JSON 字符串：产品线、eligibility/label、match_label/match_score、matched_tracks、base_reasons、missing_info、next_questions；**不含姓名/手机号/邮箱**）。
+- 结束输出：`report_json`（JSON 字符串 `{"summary": "...", "sections": [{"title": "...", "content": "..."}]}`，过滤禁用词与超长后可能为空对象）、`model`（固定 `deepseek-v4-flash`）。
+- 后台接入：`ReportService.generate_client`（`DifyReportGenerateClient`），`polish=true` 时调用，写入 `report.narrative` 与 `report.narrative_llm`；未配置/超时/输出非法回退 `_template_narrative`（`narrative_llm.mode=template`、`ok=false`、`error` 记录原因），不阻断报告。
+- 配置：`DIFY_API_KEY_ZENAN_REPORT_GENERATE`、`ZENAN_REPORT_GENERATE_APP_NAME=EX-06_report_generate`、`ZENAN_REPORT_GENERATE_TIMEOUT_SECONDS`。
+- 导入：Dify → 工作室 → 导入 DSL → 发布 → 创建应用 API Key → 写入 `.env`。
+
+## EX-07_lead_query_parse — 自然语言查询解析工作流（Dify）
+
+`EX-07_lead_query_parse.yml` 是 M3-02 的 LLM 补漏通道：规则解析器（`parse_natural_query`）先解析出过滤条件，LLM 只补规则没抓住的字段（`name/phone/status/country/keyword/mine/include_followups/sort`），**不改规则已有字段、不输出权限/可见范围**。
+
+- 开始输入：`query`、`rule_filters`（规则解析结果 JSON）。
+- 结束输出：`query_parse_json`（`{"filters": {...}, "confidence": 0.8}`）、`model`。
+- 后台接入：`LeadService.query_client`（`DifyLeadQueryClient`），`search_leads` 中合并（规则优先）并在 `data.parsed.llm` 返回 `mode/ok/model/confidence/merged/error`；权限始终由 `list_leads` 服务端强制；失败回退规则解析。
+- 配置：`DIFY_API_KEY_ZENAN_LEAD_QUERY`、`ZENAN_LEAD_QUERY_APP_NAME=EX-07_lead_query_parse`、`ZENAN_LEAD_QUERY_TIMEOUT_SECONDS`。
+
+## EX-08_lead_intake — 意向客户录入解析工作流（Dify）
+
+`EX-08_lead_intake.yml` 是 M3-01 录入预览的 LLM 通道：从口语化/语音转写文本抽取 `crm_lead` 字段，返回置信度、缺失字段和追问问题；**只预览不写库**，写库仍走 `crm.lead.create` 的 M3-12 网关。
+
+- 开始输入：`text`（客户咨询文本）、`fields_hint`（已知字段 JSON，可空）。
+- 结束输出：`lead_intake_json`（`{"fields": {...}, "confidence": 0.8, "missing_fields": [...], "follow_up_questions": [...]}`）、`model`。
+- 后台接入：`LeadService.intake_client`（`DifyLeadIntakeClient`），`/api/zenan/leads/intake/preview` 返回 `intake_llm`、`intake_confidence`、`follow_up_questions`；字段合并优先级 显式 > EX-08 > EX-02；失败回退规则解析。
+- 配置：`DIFY_API_KEY_ZENAN_LEAD_INTAKE`、`ZENAN_LEAD_INTAKE_APP_NAME=EX-08_lead_intake`、`ZENAN_LEAD_INTAKE_TIMEOUT_SECONDS`。
+
+## EX-09_profile_dimension_judge — 画像维度判断工作流（Dify）
+
+`EX-09_profile_dimension_judge.yml` 是 M1-03 的 LLM 维度判断通道：根据脱敏画像字段（不含姓名/手机号/邮箱/微信/证件）对 14 维目录中有依据的维度给出 `score/confidence/reason`；只返回 JSON，不落库。
+
+- 开始输入：`profile_json`（脱敏画像字段 JSON）、`dimensions_json`（14 维目录 `key/name/question`）。
+- 结束输出：`llm_dimensions_json`（`{"dimensions": {"<key>": {"score": 0-1, "confidence": 0-1, "reason": "..."}}}`）、`model`。
+- 后台接入：`POST /api/zenan/profile/dimensions/judge`（`DifyProfileDimensionClient`），返回 `mode/ok/model/error/llm_dimensions/dimensions/warnings`；未配/失败回退模板（`mode=template`、`ok=false`、`llm_dimensions={}`）。
+- 配置：`DIFY_API_KEY_ZENAN_PROFILE_DIMENSION`、`ZENAN_PROFILE_DIMENSION_APP_NAME=EX-09_profile_dimension_judge`、`ZENAN_PROFILE_DIMENSION_TIMEOUT_SECONDS`。
 
 ## 维护约定
 

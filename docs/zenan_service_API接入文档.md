@@ -264,6 +264,7 @@ POST /api/zenan/write-ops/confirm
 | --- | --- | --- |
 | GET | `/profile/dimensions` | 14 维目录、渠道先验、易变字段、默认权重、版本号 |
 | POST | `/profile/dimensions/preview` | 只计算字段置信度 + 14 维画像分（`fields`/`evidence`/`llm_dimensions`/`source_type`），不落库 |
+| POST | `/profile/dimensions/judge` | 调 EX-09 对脱敏画像字段做 LLM 维度判断（`fields`/`evidence`/`operator_id`），返回 `mode`/`ok`/`model`/`llm_dimensions`/`dimensions`/`warnings`，不落库；未配/失败回退模板（`ok=false`） |
 | POST | `/profile/engine/evaluate` | 核心评估：画像 + 每条启用规则的产品判定/适配分/层级/下一问；带 `subject_type`+`subject_id` 时读证据账本并默认落快照，无主体为纯函数试算 |
 | GET | `/profile/engine/evidence` | 查询主体证据（`subject_type`、`subject_id` 必填；`include_inactive` 可含失效证据） |
 | GET | `/profile/engine/snapshots` | 查询主体评估快照（倒序，`limit` 1–100，默认 20） |
@@ -321,7 +322,7 @@ POST /api/zenan/write-ops/confirm
 | GET | ``（集合路径） | 报告列表：`subject_type`/`subject_id`/`product_line`/`limit`/`offset` |
 | GET | `/{report_id}` | 报告详情（生成时快照） |
 
-报告 JSON 不含内部口径（`dimensions`/`score_model`/`fit_confidence`/`coverage` 等）；推荐理由润色失败自动回退模板（`llm.mode=template`），不阻断报告。
+报告 JSON 不含内部口径（`dimensions`/`score_model`/`fit_confidence`/`coverage` 等）；推荐理由润色失败自动回退模板（`llm.mode=template`），不阻断报告。`polish=true` 时同时调 EX-06 生成报告叙述，写入 `report.narrative`（`summary`+`sections`）与 `report.narrative_llm`（`mode/ok/model/error`）；规则结论是唯一裁决，EX-06 失败自动回退模板叙述（`narrative_llm.mode=template`）。
 CRM 回写走 `crm.lead.upsert_from_report`（见 2.3）。错误：参数/未知产品线/回写条件不满足 → 400/4001；主体/报告/跟进人不存在 → 404/4040；权限不足 → 403/4030。
 
 ### 3.7 M1-07 客户查重与归并
@@ -398,9 +399,9 @@ CRM 回写走 `crm.lead.upsert_from_report`（见 2.3）。错误：参数/未�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/intake/preview` | 文本录入预览（只读）：`operator_id`（必填）、`operator_role`（默认 employee）、`text`/`fields`（二选一）、`owner_employee_id`、`source_channel`；返回 `needs_confirmation`、`preview`、`write_op`（`action_id=crm.lead.create` + `params` + `next_step`），不写库 |
+| POST | `/intake/preview` | 文本录入预览（只读）：`operator_id`（必填）、`operator_role`（默认 employee）、`text`/`fields`（二选一）、`owner_employee_id`、`source_channel`；EX-08 口语解析补充字段与追问（字段优先级 显式 > EX-08 > EX-02）；返回 `needs_confirmation`、`preview`、`write_op`、`intake_llm`、`intake_confidence`、`follow_up_questions`，不写库 |
 | POST | `/intake/voice/preview` | 语音录入预览（multipart）：`file`（必填）、`operator_id`（必填）、`operator_role`、`owner_employee_id`、`source_channel`；ASR 转写后同文本预览，不持久化 |
-| GET / POST | `/search` | 自然语言查询：GET 需 `query`、`operator_id`、`operator_role`、`limit`；POST 体 `{query, operator_id, operator_role, limit}`；返回 `data.query`、`data.parsed`（`filters`、`mine`、`notes`、`sort`）、`data.result`（`total/items/limit/offset/scope`） |
+| GET / POST | `/search` | 自然语言查询：GET 需 `query`、`operator_id`、`operator_role`、`limit`；POST 体 `{query, operator_id, operator_role, limit}`；规则解析打底 + EX-07 LLM 补漏（规则优先）；返回 `data.query`、`data.parsed`（`filters`、`mine`、`notes`、`sort`、`llm`）、`data.result`（`total/items/limit/offset/scope`） |
 | GET | ``（集合路径） | 条件列表：`operator_id`（必填）、`operator_role`、`name`、`phone`、`owner_employee_id`、`status`、`intended_country`、`start_time`、`end_time`、`keyword`、`mine`、`include_merged`、`limit`、`offset` |
 | GET | `/{lead_id}` | 线索详情（`operator_id`、`operator_role` 必填/可选）：owner、画像摘要、`latest_report`、`follow_ups`、`status_history` 等 |
 | GET / POST | `/{lead_id}/history` | 状态历史：GET 查询参数 `operator_id`、`operator_role`；POST 体 `{operator_id, operator_role}`；包含 `crm.lead.create` 与 `crm.lead.update_status` 已执行记录（`from_status=null→new` 等） |

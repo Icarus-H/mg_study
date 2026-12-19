@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request
 
+from backend.zenan_service.auth import bind_identity
 from backend.zenan_service.errors import ValidationFailed
 from backend.zenan_service.schemas.extraction import (
     BatchExtractEnvelope,
@@ -47,9 +48,11 @@ def extract(payload: ExtractRequest, request: Request):
     source_service = request.app.state.source_service
     source_id = payload.source_id
     record = None
+    operator_id, _ = bind_identity(
+        getattr(request.state, "actor", None), payload.operator_id, as_text=True
+    )
     if source_id:
         _, text, segments, record = source_service.get_source_row_data(source_id)
-        operator_id = payload.operator_id
     elif payload.text is not None and payload.text.strip():
         text = payload.text
         try:
@@ -57,7 +60,6 @@ def extract(payload: ExtractRequest, request: Request):
         except ParseError as exc:
             raise ValidationFailed(str(exc)) from exc
         segments = parsed.segments
-        operator_id = payload.operator_id
     else:
         raise ValidationFailed("请提供 text 或 source_id")
     result = service.extract(text, segments=segments, record=record, operator_id=operator_id)

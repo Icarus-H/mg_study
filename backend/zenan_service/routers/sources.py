@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
 
+from backend.zenan_service.auth import bind_identity
 from backend.zenan_service.schemas.sources import (
     ImportRecordRequest,
     SourceEnvelope,
@@ -81,10 +82,13 @@ def _auto_extract(request, data: dict, operator_id: str | None) -> dict:
 @router.post("/text", response_model=SourceEnvelope)
 def input_text(payload: TextInputRequest, request: Request):
     service = request.app.state.source_service
+    operator_id, _ = bind_identity(
+        getattr(request.state, "actor", None), payload.operator_id, as_text=True
+    )
     data = service.ingest_text(
         payload.content,
         source_type=payload.source_type,
-        operator_id=payload.operator_id,
+        operator_id=operator_id,
         extra_meta=_subject_meta(
             visitor_session_id=payload.visitor_session_id,
             contact_info=payload.contact_info,
@@ -94,7 +98,7 @@ def input_text(payload: TextInputRequest, request: Request):
         ),
     )
     if payload.auto_extract:
-        data = _auto_extract(request, data, payload.operator_id)
+        data = _auto_extract(request, data, operator_id)
     return {"code": 0, "message": "ok", "data": data}
 
 
@@ -112,6 +116,9 @@ def input_voice(
 ):
     service = request.app.state.source_service
     settings = request.app.state.settings
+    operator_id, _ = bind_identity(
+        getattr(request.state, "actor", None), operator_id, as_text=True
+    )
     content = _read_upload(file, settings.max_audio_bytes)
     data = service.ingest_voice(
         content,
@@ -145,6 +152,9 @@ def input_file(
     """上传 txt/md/docx/pdf 返回单条 source；上传 xlsx/csv 每行落一条 source 返回 items。"""
     service = request.app.state.source_service
     settings = request.app.state.settings
+    operator_id, _ = bind_identity(
+        getattr(request.state, "actor", None), operator_id, as_text=True
+    )
     content = _read_upload(file, settings.max_upload_bytes)
     name = (file.filename or "").lower()
     extra_meta = _subject_meta(
@@ -170,9 +180,12 @@ def input_file(
 @router.post("/import", response_model=SourceEnvelope)
 def input_import(payload: ImportRecordRequest, request: Request):
     service = request.app.state.source_service
+    operator_id, _ = bind_identity(
+        getattr(request.state, "actor", None), payload.operator_id, as_text=True
+    )
     data = service.ingest_import_row(
         payload.record,
-        operator_id=payload.operator_id,
+        operator_id=operator_id,
         extra_meta=_subject_meta(
             visitor_session_id=payload.visitor_session_id,
             contact_info=payload.contact_info,
@@ -182,7 +195,7 @@ def input_import(payload: ImportRecordRequest, request: Request):
         ),
     )
     if payload.auto_extract:
-        data = _auto_extract(request, data, payload.operator_id)
+        data = _auto_extract(request, data, operator_id)
     return {"code": 0, "message": "ok", "data": data}
 
 

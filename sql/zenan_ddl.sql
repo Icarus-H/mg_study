@@ -173,13 +173,14 @@ CREATE TABLE IF NOT EXISTS `profile_review` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='M1-05 人工复核与改判记录（Owner: zenan）';
 
 CREATE TABLE IF NOT EXISTS `profile_review_config` (
-    `id` BIGINT UNSIGNED NOT NULL,
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `enabled` TINYINT(1) NOT NULL DEFAULT 1,
     `sample_rate` DOUBLE NOT NULL DEFAULT 0.1 COMMENT '抽样比例 0-1',
     `product_line` VARCHAR(128) DEFAULT NULL COMMENT '为空表示全部产品线',
     `sample_mode` VARCHAR(32) NOT NULL DEFAULT 'random' COMMENT 'random | low_confidence | high_risk | mixed',
     `confidence_threshold` DOUBLE DEFAULT NULL COMMENT '低置信度抽样阈值（默认 0.6）',
     `updated_by` BIGINT UNSIGNED DEFAULT NULL,
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='M1-05 抽样复核配置（Owner: zenan）';
@@ -218,6 +219,7 @@ CREATE TABLE IF NOT EXISTS `compliance_retention_config` (
     `retention_days` INT NOT NULL DEFAULT 365,
     `enabled` TINYINT(1) NOT NULL DEFAULT 1,
     `updated_by` BIGINT UNSIGNED DEFAULT NULL,
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_data_type` (`data_type`)
@@ -345,11 +347,35 @@ SET @sql := IF(
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
-INSERT IGNORE INTO `profile_review_config` (`id`, `enabled`, `sample_rate`) VALUES (1, 1, 0.1);
-INSERT IGNORE INTO `compliance_retention_config` (`data_type`, `retention_days`, `enabled`) VALUES
- ('customer_source', 365, 1),
- ('lead', 730, 1),
- ('profile', 730, 1),
- ('ai_audit_log', 730, 1),
- ('compliance_access_log', 730, 1),
- ('write_operation_log', 730, 1);
+-- 增量升级：已由旧版 DDL 建出的配置表补齐审计时间字段和自增主键元数据。
+SET @col_exists := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'profile_review_config' AND COLUMN_NAME = 'create_time'
+);
+SET @sql := IF(
+    @col_exists = 0,
+    'ALTER TABLE `profile_review_config` ADD COLUMN `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER `updated_by`',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @id_auto := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'profile_review_config'
+      AND COLUMN_NAME = 'id' AND EXTRA LIKE '%auto_increment%'
+);
+SET @sql := IF(
+    @id_auto = 0,
+    'ALTER TABLE `profile_review_config` MODIFY COLUMN `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @col_exists := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'compliance_retention_config' AND COLUMN_NAME = 'create_time'
+);
+SET @sql := IF(
+    @col_exists = 0,
+    'ALTER TABLE `compliance_retention_config` ADD COLUMN `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER `updated_by`',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

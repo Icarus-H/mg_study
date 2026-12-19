@@ -50,6 +50,101 @@ class RecommendationService:
         self.rule_service = rule_service
 
     # ------------------------------------------------------------------
+    def _evaluate(
+        self,
+        *,
+        subject_type: str | None,
+        subject_id: int | None,
+        fields: dict[str, Any] | None,
+        evidence: list[Any] | None,
+        llm_dimensions: dict[str, Any] | None,
+        source_type: str,
+        stage: str | None,
+        product_lines: list[str] | None,
+        record_snapshot: bool,
+    ) -> dict[str, Any]:
+        """按主体或纯字段得到一份 M1-03 引擎评估结果（不做排序/截断）。"""
+        if product_lines:
+            unknown = [line for line in product_lines if line not in PRODUCTS]
+            if unknown:
+                raise ValidationFailed(f"未知产品线：{'、'.join(unknown)}")
+        if subject_type is not None or subject_id is not None:
+            if not subject_type or subject_id is None:
+                raise ValidationFailed("subject_type 与 subject_id 必须成对提供")
+            result = self.evidence_service.evaluate_subject(
+                subject_type,
+                subject_id,
+                stage=stage,
+                product_lines=product_lines,
+                llm_dimensions=llm_dimensions,
+                extra_fields=fields or None,
+                extra_evidence=evidence or None,
+                record_snapshot=record_snapshot,
+            )
+            return result["evaluation"] if isinstance(result.get("evaluation"), dict) else result
+        rules = self.rule_service.enabled_rules()
+        return evaluate_profile(
+            fields=fields,
+            evidence=evidence,
+            llm_dimensions=llm_dimensions,
+            source_type=source_type,
+            stage=stage or "potential",
+            rules=rules,
+            product_lines=product_lines,
+        )
+
+    @staticmethod
+    def _sort_products(products: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return sorted(
+            products,
+            key=lambda item: (
+                _ELIGIBILITY_ORDER.get(item.get("eligibility"), 9),
+                _TIER_ORDER.get(item.get("tier"), 9),
+                -(item.get("fit_score") if item.get("fit_score") is not None else -1.0),
+                -(item.get("fit_confidence") or 0.0),
+                str(item.get("product_line") or ""),
+            ),
+        )
+
+    def rank_products(
+        self,
+        *,
+        subject_type: str | None = None,
+        subject_id: int | None = None,
+        fields: dict[str, Any] | None = None,
+        evidence: list[Any] | None = None,
+        llm_dimensions: dict[str, Any] | None = None,
+        source_type: str = "agent_chat",
+        stage: str | None = None,
+        product_lines: list[str] | None = None,
+        include_not_matched: bool = True,
+        view: str = "internal",
+        include_details: bool = False,
+        record_snapshot: bool = False,
+    ) -> list[dict[str, Any]]:
+        """完整排序后的产品条目（不截断 Top-N），供 M1-06 报告等内部模块复用。"""
+        if view not in ("external", "internal"):
+            raise ValidationFailed("view 只能是 external 或 internal")
+        evaluation = self._evaluate(
+            subject_type=subject_type,
+            subject_id=subject_id,
+            fields=fields,
+            evidence=evidence,
+            llm_dimensions=llm_dimensions,
+            source_type=source_type,
+            stage=stage,
+            product_lines=product_lines,
+            record_snapshot=record_snapshot,
+        )
+        ranked = self._sort_products(list(evaluation.get("products") or []))
+        if not include_not_matched:
+            ranked = [item for item in ranked if item.get("eligibility") != "not_matched"]
+        return [
+            self._build_item(product, view=view, include_details=include_details)
+            for product in ranked
+        ]
+
+    # ------------------------------------------------------------------
     def catalog(self, product_line: str | None = None) -> dict[str, Any]:
         if product_line:
             product = get_product(product_line)
@@ -79,47 +174,20 @@ class RecommendationService:
         if view not in ("external", "internal"):
             raise ValidationFailed("view 只能是 external 或 internal")
         top_n = max(1, min(int(top_n), 10))
-        if product_lines:
-            unknown = [line for line in product_lines if line not in PRODUCTS]
-            if unknown:
-                raise ValidationFailed(f"未知产品线：{'、'.join(unknown)}")
-        if subject_type is not None or subject_id is not None:
-            if not subject_type or subject_id is None:
-                raise ValidationFailed("subject_type 与 subject_id 必须成对提供")
-            result = self.evidence_service.evaluate_subject(
-                subject_type,
-                subject_id,
-                stage=stage,
-                product_lines=product_lines,
-                llm_dimensions=llm_dimensions,
-                extra_fields=fields or None,
-                extra_evidence=evidence or None,
-                record_snapshot=record_snapshot,
-            )
-            evaluation = result["evaluation"] if isinstance(result.get("evaluation"), dict) else result
-        else:
-            rules = self.rule_service.enabled_rules()
-            evaluation = evaluate_profile(
-                fields=fields,
-                evidence=evidence,
-                llm_dimensions=llm_dimensions,
-                source_type=source_type,
-                stage=stage or "potential",
-                rules=rules,
-                product_lines=product_lines,
-            )
+        evaluation = self._evaluate(
+            subject_type=subject_type,
+            subject_id=subject_id,
+            fields=fields,
+            evidence=evidence,
+            llm_dimensions=llm_dimensions,
+            source_type=source_type,
+            stage=stage,
+            product_lines=product_lines,
+            record_snapshot=record_snapshot,
+        )
 
         products = list(evaluation.get("products") or [])
-        ranked = sorted(
-            products,
-            key=lambda item: (
-                _ELIGIBILITY_ORDER.get(item.get("eligibility"), 9),
-                _TIER_ORDER.get(item.get("tier"), 9),
-                -(item.get("fit_score") if item.get("fit_score") is not None else -1.0),
-                -(item.get("fit_confidence") or 0.0),
-                str(item.get("product_line") or ""),
-            ),
-        )
+        ranked = self._sort_products(products)
         if not include_not_matched:
             filtered = [item for item in ranked if item.get("eligibility") != "not_matched"]
         else:
@@ -238,6 +306,7 @@ class RecommendationService:
                 "track_name": track.get("name"),
                 "status": track.get("status"),
                 "sub_projects": subs,
+                "passed_conditions": passed,
                 "reasons": passed + [track_reason],
             }
             if detail:

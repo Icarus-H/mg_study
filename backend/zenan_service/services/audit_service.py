@@ -1,16 +1,16 @@
-"""独立模型审计编排：确定性校验 + Dify 审计模型调用 + 结果映射。"""
+"""独立模型审计编排：确定性校验 + 独立审计调用 + 结果映射。
+
+审计留痕由俊杰 M0-04 负责，本服务不再直写 ``ai_audit_log``。正式模式下，
+只有远端返回 approved、真实正整数 ``audit_log_id`` 和审计模型名才允许写库。
+"""
 from __future__ import annotations
 
 import json
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any, Optional
 
 from backend.zenan_service.config import Settings
-from backend.zenan_service.db import Database
-from backend.zenan_service.models import AiAuditLog
 from backend.zenan_service.schemas.audit import AuditData, AuditRequest
 from backend.zenan_service.services.audit_dify_client import AuditLLMClient
 from backend.zenan_service.services.masking import mask_payload, mask_string
@@ -132,13 +132,10 @@ class AuditService:
         settings: Settings,
         client: AuditLLMClient,
         audit_model: str | None = None,
-        db: Optional[Database] = None,
     ):
         self.settings = settings
         self.client = client
         self.audit_model = (audit_model or settings.audit_model_name).strip() or "unknown-audit"
-        # db 为 None 时不落 ai_audit_log（单元测试/只判定场景保持原行为）
-        self.db = db
 
     # ---------- 对外入口 ----------
     def evaluate(self, req: AuditRequest) -> AuditOutcome:
@@ -159,19 +156,9 @@ class AuditService:
         keywords = extract_keywords(payload_text, payload.get("keywords"))
         masked_payload, truncated = mask_payload(payload, self.settings.payload_max_chars)
 
-        # 先落 pending 行拿到 audit_log_id，模型调用结束后再回填结论
-        audit_log_id = self._open_log(req, masked_payload, request_id, truncated, keywords)
-
         # 确定性检查 1：审计模型必须独立于主模型
         if self.audit_model and _norm_model(req.primary_model) == _norm_model(self.audit_model):
-            return self._finish(
-                audit_log_id,
-                req,
-                masked_payload,
-                request_id,
-                truncated,
-                keywords,
-                self._outcome(
+            return self._outcome(
                 status="rejected",
                 model=self.audit_model,
                 reason=f"审计模型与主模型相同（{self.audit_model}），违反模型隔离要求",
@@ -182,20 +169,12 @@ class AuditService:
                 latency_ms=latency(),
                 request_id=request_id,
                 truncated=truncated,
-                ),
             )
 
         # 确定性检查 2：提示词注入
         hit = detect_injection(payload_text)
         if hit:
-            return self._finish(
-                audit_log_id,
-                req,
-                masked_payload,
-                request_id,
-                truncated,
-                keywords,
-                self._outcome(
+            return self._outcome(
                 status="rejected",
                 model=self.audit_model,
                 reason=f"检测到疑似提示词注入（命中「{hit}」），已拒绝并转人工复核",
@@ -206,7 +185,6 @@ class AuditService:
                 latency_ms=latency(),
                 request_id=request_id,
                 truncated=truncated,
-                ),
             )
 
         context_raw = payload.get("retrieved_context")
@@ -235,17 +213,16 @@ class AuditService:
         }
         result = self.client.evaluate(inputs, timeout=self.settings.audit_timeout_seconds)
         model_used = (result.audit_model or self.audit_model).strip() or self.audit_model
+        raw_log_id = result.audit_log_id
+        audit_log_id = (
+            int(raw_log_id)
+            if isinstance(raw_log_id, int) and not isinstance(raw_log_id, bool) and raw_log_id > 0
+            else None
+        )
 
         if result.error:
             if result.error in ("invalid_json", "bad_response"):
-                return self._finish(
-                    audit_log_id,
-                    req,
-                    masked_payload,
-                    request_id,
-                    truncated,
-                    keywords,
-                    self._outcome(
+                return self._outcome(
                     status="pending",
                     model=model_used,
                     reason="审计模型输出无法解析，待人工复核",
@@ -258,41 +235,27 @@ class AuditService:
                     truncated=truncated,
                     code=0,
                     message="ok",
-                    ),
+                    audit_log_id=audit_log_id,
                 )
-            return self._finish(
-                audit_log_id,
-                req,
-                masked_payload,
-                request_id,
-                truncated,
-                keywords,
-                self._outcome(
+            return self._outcome(
                 status="pending",
                 model=model_used,
-                reason="审计模型不可用或超时，已转人工复核，请稍后重试",
+                reason="独立审计服务不可用或超时，已转人工复核，请稍后重试",
                 risk="medium",
                 violations=["AUDIT_LLM_UNAVAILABLE"],
-                suggested_fix="检查 Dify 服务状态、API Key 与超时配置",
+                suggested_fix="检查俊杰 M0-04 服务状态、独立审计地址、超时与 MOCK_BASE_SERVICES 配置",
                 confidence=None,
                 latency_ms=latency(),
                 request_id=request_id,
                 truncated=truncated,
                 code=5000,
                 message="审计模型降级，已转人工复核",
-                ),
+                audit_log_id=audit_log_id,
             )
 
-        # 双重检查：Dify 返回的模型名若与主模型相同，同样驳回
+        # 双重检查：远端返回的审计模型若与主模型相同，同样驳回。
         if model_used and _norm_model(req.primary_model) == _norm_model(model_used):
-            return self._finish(
-                audit_log_id,
-                req,
-                masked_payload,
-                request_id,
-                truncated,
-                keywords,
-                self._outcome(
+            return self._outcome(
                 status="rejected",
                 model=model_used,
                 reason=f"审计模型与主模型相同（{model_used}），违反模型隔离要求",
@@ -303,7 +266,9 @@ class AuditService:
                 latency_ms=latency(),
                 request_id=request_id,
                 truncated=truncated,
-                ),
+                code=4003,
+                message="审计模型驳回",
+                audit_log_id=audit_log_id,
             )
 
         threshold = self.settings.audit_confidence_threshold
@@ -322,14 +287,19 @@ class AuditService:
         else:
             code, message = 0, "ok"
 
-        return self._finish(
-            audit_log_id,
-            req,
-            masked_payload,
-            request_id,
-            truncated,
-            keywords,
-            self._outcome(
+        # 正式环境必须拿到俊杰独立审计真实留痕编号，不能由 zenan 自行补造日志。
+        if status == "approved" and not self.settings.mock_base_services and (
+            audit_log_id is None or not (result.audit_model or "").strip()
+        ):
+            status = "pending"
+            code, message = 5000, "独立审计未返回真实留痕，已转人工复核"
+            risk = "medium"
+            if "AUDIT_LOG_MISSING" not in violations:
+                violations.append("AUDIT_LOG_MISSING")
+            result.reason = "独立审计未返回真实 audit_log_id 或审计模型名，待人工复核"
+            result.suggested_fix = "检查俊杰 M0-04 审计落库与响应契约，确认返回真实 audit_log_id 和 audit_model"
+
+        return self._outcome(
             status=status,
             model=model_used,
             reason=result.reason,
@@ -342,134 +312,10 @@ class AuditService:
             truncated=truncated,
             code=code,
             message=message,
-            ),
+            audit_log_id=audit_log_id,
         )
 
     # ---------- 内部工具 ----------
-    def _open_log(
-        self,
-        req: AuditRequest,
-        masked_payload: dict[str, Any],
-        request_id: str | None,
-        truncated: bool,
-        keywords: list[str],
-    ) -> int | None:
-        """写入 pending 审计日志并返回主键；db 未配置或写库失败时返回 None，不阻断审计。"""
-        if self.db is None:
-            return None
-        snapshot = {
-            "request_id": request_id,
-            "module_name": req.module_name,
-            "action_type": req.action_type,
-            "target_table": req.target_table,
-            "target_id": req.target_id,
-            "operator_id": req.operator_id,
-            "primary_model": req.primary_model,
-            "audit_model": self.audit_model,
-            "payload": masked_payload,
-            "truncated": truncated,
-            "keywords": keywords,
-            "prompt_version": self.settings.audit_prompt_version,
-            "state": "running",
-        }
-        session = None
-        try:
-            session = self.db.session()
-            row = AiAuditLog(
-                module_name=req.module_name,
-                operator_id=req.operator_id,
-                action_type=req.action_type,
-                target_table=req.target_table,
-                target_id=req.target_id,
-                primary_model=req.primary_model,
-                audit_model=self.audit_model,
-                audit_status="pending",
-                audit_reason=None,
-                manual_override=False,
-                payload_snapshot=snapshot,
-                create_time=datetime.now(),
-            )
-            session.add(row)
-            session.commit()
-            return int(row.id)
-        except Exception as exc:  # noqa: BLE001
-            if session is not None:
-                session.rollback()
-            logger.warning("写入 ai_audit_log 失败，本次审计不落库：%s", exc)
-            return None
-        finally:
-            if session is not None:
-                session.close()
-
-    def _finish(
-        self,
-        audit_log_id: int | None,
-        req: AuditRequest,
-        masked_payload: dict[str, Any],
-        request_id: str | None,
-        truncated: bool,
-        keywords: list[str],
-        outcome: AuditOutcome,
-    ) -> AuditOutcome:
-        data = outcome.data
-        data.audit_log_id = audit_log_id
-        if audit_log_id is not None:
-            self._close_log(audit_log_id, req, masked_payload, request_id, truncated, keywords, outcome)
-        return outcome
-
-    def _close_log(
-        self,
-        audit_log_id: int,
-        req: AuditRequest,
-        masked_payload: dict[str, Any],
-        request_id: str | None,
-        truncated: bool,
-        keywords: list[str],
-        outcome: AuditOutcome,
-    ) -> None:
-        data = outcome.data
-        snapshot = {
-            "request_id": request_id,
-            "module_name": req.module_name,
-            "action_type": req.action_type,
-            "target_table": req.target_table,
-            "target_id": req.target_id,
-            "operator_id": req.operator_id,
-            "primary_model": req.primary_model,
-            "audit_model": data.audit_model,
-            "payload": masked_payload,
-            "truncated": truncated,
-            "keywords": keywords,
-            "prompt_version": data.prompt_version,
-            "state": "finished",
-            "audit_status": data.audit_status,
-            "risk_level": data.risk_level,
-            "violations": list(data.violations or []),
-            "confidence": data.confidence,
-            "suggested_fix": data.suggested_fix,
-            "latency_ms": data.latency_ms,
-            "code": outcome.code,
-            "message": outcome.message,
-        }
-        session = None
-        try:
-            session = self.db.session()
-            row = session.get(AiAuditLog, audit_log_id)
-            if row is None:
-                return
-            row.audit_status = data.audit_status
-            row.audit_model = data.audit_model
-            row.audit_reason = data.audit_reason
-            row.payload_snapshot = snapshot
-            session.commit()
-        except Exception as exc:  # noqa: BLE001
-            if session is not None:
-                session.rollback()
-            logger.warning("回填 ai_audit_log 失败（id=%s）：%s", audit_log_id, exc)
-        finally:
-            if session is not None:
-                session.close()
-
     def _outcome(
         self,
         *,
@@ -485,6 +331,7 @@ class AuditService:
         truncated: bool,
         code: int | None = None,
         message: str | None = None,
+        audit_log_id: int | None = None,
     ) -> AuditOutcome:
         if not reason:
             if status == "approved":
@@ -509,5 +356,6 @@ class AuditService:
             request_id=request_id,
             prompt_version=self.settings.audit_prompt_version,
             truncated=truncated,
+            audit_log_id=audit_log_id,
         )
         return AuditOutcome(code=code, message=message, data=data)

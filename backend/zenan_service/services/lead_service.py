@@ -176,11 +176,37 @@ class LeadService:
         database: Database,
         extraction_service: ExtractionService | None = None,
         asr_client: Any = None,
+        query_client: Any = None,
+        intake_client: Any = None,
     ):
         self.settings = settings
         self.db = database
         self.extraction_service = extraction_service or ExtractionService(settings)
         self.asr_client = asr_client
+        if query_client is None:
+            from backend.zenan_service.services.lead_query_client import (
+                DifyLeadQueryClient,
+                MockLeadQueryClient,
+            )
+
+            query_client = (
+                MockLeadQueryClient(settings)
+                if settings.mock_base_services
+                else DifyLeadQueryClient(settings)
+            )
+        self.query_client = query_client
+        if intake_client is None:
+            from backend.zenan_service.services.lead_intake_client import (
+                DifyLeadIntakeClient,
+                MockLeadIntakeClient,
+            )
+
+            intake_client = (
+                MockLeadIntakeClient(settings)
+                if settings.mock_base_services
+                else DifyLeadIntakeClient(settings)
+            )
+        self.intake_client = intake_client
 
     # ---------- 通用 ----------
     def _session(self) -> Session:
@@ -333,9 +359,46 @@ class LeadService:
         if not text and not explicit:
             raise ValidationFailed("缺少录入内容：text 或 fields 至少提供一个")
         extraction: dict[str, Any] | None = None
+        intake_llm: dict[str, Any] = {
+            "mode": "template",
+            "ok": False,
+            "model": "",
+            "error": None,
+            "error_message": None,
+        }
+        follow_up_questions: list[str] = []
+        intake_confidence: float | None = None
         if text:
             extraction = self.extraction_service.extract(text, operator_id=str(operator_id))
-            extracted_fields = extraction.get("fields") or {}
+            extracted_fields = dict(extraction.get("fields") or {})
+            # M3-01 EX-08：线索录入专用解析，补充 EX-02 漏掉/可追问的字段；
+            # 合并优先级：显式传入 fields > EX-08 > EX-02。
+            intake_result = self.intake_client.parse(
+                text=text,
+                fields_hint={k: v for k, v in explicit.items() if v not in (None, "")},
+                operator_id=str(operator_id),
+            )
+            if intake_result.ok and intake_result.fields:
+                for key, value in intake_result.fields.items():
+                    if value not in (None, "", [], {}):
+                        extracted_fields[key] = value
+                follow_up_questions = list(intake_result.follow_up_questions or [])
+                intake_confidence = intake_result.confidence
+                intake_llm = {
+                    "mode": intake_result.mode,
+                    "ok": True,
+                    "model": intake_result.model,
+                    "error": None,
+                    "error_message": None,
+                }
+            else:
+                intake_llm = {
+                    "mode": "template",
+                    "ok": False,
+                    "model": getattr(intake_result, "model", "") or "",
+                    "error": intake_result.error,
+                    "error_message": intake_result.error_message,
+                }
         else:
             extracted_fields = {}
         params = self._map_extraction_to_lead(
@@ -423,6 +486,9 @@ class LeadService:
                 if _field_value(extracted_fields, key) not in (None, "")
             },
             "extraction": extraction_summary,
+            "intake_llm": intake_llm,
+            "intake_confidence": intake_confidence,
+            "follow_up_questions": follow_up_questions,
             "missing_required": [
                 item
                 for item in validation_errors
@@ -808,9 +874,76 @@ class LeadService:
         operator_role: str,
         limit: int = 20,
     ) -> dict[str, Any]:
-        """M3-02 自然语言查询：规则解析姓名/手机号/状态/国家/我的客户/最近跟进。"""
+        """M3-02 自然语言查询：规则解析姓名/手机号/状态/国家/我的客户/最近跟进。
+
+        EX-07 只在规则没解析出的字段上补漏（规则优先）；权限范围始终由 list_leads 服务端强制。
+        """
         parsed = parse_natural_query(query)
         filters = parsed["filters"]
+        query_llm: dict[str, Any] = {
+            "mode": "template",
+            "ok": False,
+            "model": "",
+            "error": None,
+            "error_message": None,
+        }
+        llm_result = self.query_client.parse(
+            query=query,
+            rule_filters=dict(filters),
+            operator_id=str(operator_id),
+        )
+        if llm_result.ok:
+            merged = False
+            for key, value in (llm_result.filters or {}).items():
+                if value in (None, "", [], {}):
+                    continue
+                if key == "mine":
+                    if value and not filters.get("mine"):
+                        filters["mine"] = True
+                        parsed["mine"] = True
+                        merged = True
+                    continue
+                if key == "include_followups":
+                    if value and not parsed.get("include_followups"):
+                        parsed["include_followups"] = True
+                        merged = True
+                    continue
+                if key == "sort":
+                    if value and parsed.get("sort") in (None, "default"):
+                        parsed["sort"] = value
+                        merged = True
+                    continue
+                if key == "country":
+                    if not filters.get("country"):
+                        filters["country"] = value
+                        merged = True
+                    continue
+                if key == "status":
+                    if not filters.get("status"):
+                        filters["status"] = value
+                        merged = True
+                    continue
+                if not filters.get(key):
+                    filters[key] = value
+                    merged = True
+            query_llm = {
+                "mode": llm_result.mode,
+                "ok": True,
+                "model": llm_result.model,
+                "confidence": llm_result.confidence,
+                "merged": merged,
+                "error": None,
+                "error_message": None,
+            }
+        else:
+            query_llm = {
+                "mode": "template",
+                "ok": False,
+                "model": getattr(llm_result, "model", "") or "",
+                "error": llm_result.error,
+                "error_message": llm_result.error_message,
+            }
+        parsed["llm"] = query_llm
         result = self.list_leads(
             operator_id=operator_id,
             operator_role=operator_role,

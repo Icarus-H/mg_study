@@ -12,6 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
 
+from backend.zenan_service.auth import bind_identity
 from backend.zenan_service.schemas.batch import BatchJobCreateRequest, BatchRetryRequest
 from backend.zenan_service.services.batch_service import BatchService
 
@@ -29,11 +30,14 @@ def _ok(data):
 @router.post("/jobs")
 def create_job(req: BatchJobCreateRequest, request: Request):
     """按条目 JSON 创建批量任务（extract_source / evaluate_subject / generate_report）。"""
+    created_by, created_role = bind_identity(
+        getattr(request.state, "actor", None), req.created_by, req.created_role
+    )
     data = _svc(request).create_job(
         req.job_type,
         req.items,
-        created_by=req.created_by,
-        created_role=req.created_role,
+        created_by=created_by,
+        created_role=created_role,
         params=req.params,
         run_async=req.run_async,
     )
@@ -50,6 +54,9 @@ async def create_excel_job(
 ):
     """上传 Excel/CSV：每一行作为一条抽取任务（异步处理）。"""
     content = await file.read()
+    created_by, created_role = bind_identity(
+        getattr(request.state, "actor", None), created_by, created_role
+    )
     data = _svc(request).create_extract_job_from_excel(
         content,
         file.filename,
@@ -69,6 +76,9 @@ async def create_files_job(
     created_role: str | None = Form(default=None),
 ):
     """上传多个 PDF/文档：每个文件作为一条抽取任务（异步处理）。"""
+    created_by, created_role = bind_identity(
+        getattr(request.state, "actor", None), created_by, created_role
+    )
     loaded: list[tuple[str, bytes]] = []
     for upload in files:
         loaded.append((upload.filename or "file", await upload.read()))

@@ -27,20 +27,22 @@ from backend.zenan_service.services.product_catalog import (
     CATALOG_VERSION,
     PRODUCTS,
     get_product,
-    track_detail,
 )
 from backend.zenan_service.services.profile_fields import FIELD_LABELS
+from backend.zenan_service.services.recommendation_service import RecommendationService
 from backend.zenan_service.services.report_polish_client import (
     DifyReportPolishClient,
     MockReportPolishClient,
     sanitize_reasons,
 )
+from backend.zenan_service.services.report_generate_client import (
+    DifyReportGenerateClient,
+    MockReportGenerateClient,
+)
 
 REPORT_VERSION = "1.0.0"
 DISCLAIMER = "报告基于当前画像与已启用规则自动生成，供顾问参考；最终录取/签约以院校或企业审核为准。"
 
-_ELIGIBILITY_ORDER = {"matched": 0, "needs_info": 1, "unknown": 2, "not_matched": 3}
-_TIER_ORDER = {"high": 0, "medium": 1, "low": 2, "review": 3, "insufficient": 4}
 _FIELD_LABEL = {key: (labels[0] if labels else key) for key, labels in FIELD_LABELS.items()}
 _SUBJECT_TYPE_LABELS = {"formal": "正式客户", "potential": "潜在客户"}
 
@@ -51,23 +53,6 @@ def _iso(value: Any) -> str | None:
     if isinstance(value, datetime):
         return value.isoformat(timespec="seconds")
     return str(value)
-
-
-def _condition_summary(cond: dict[str, Any]) -> str:
-    label = _FIELD_LABEL.get(cond.get("field"), cond.get("field") or "")
-    op = cond.get("op")
-    value = cond.get("value")
-    if op == "between" and isinstance(value, (list, tuple)) and len(value) == 2:
-        return f"{label}在 {value[0]}-{value[1]} 之间"
-    if op == "in" and isinstance(value, (list, tuple)):
-        return f"{label}属于允许范围"
-    if op == "gte":
-        return f"{label}不低于 {value}"
-    if op == "lte":
-        return f"{label}不高于 {value}"
-    if op == "eq":
-        return f"{label}为 {value}"
-    return f"{label}满足条件"
 
 
 def _value_text(value: Any) -> str:
@@ -112,16 +97,38 @@ def _subject_contact(row: Any) -> str:
 
 
 class ReportService:
-    def __init__(self, db, settings, evidence_service, polish_client=None):
+    def __init__(
+        self,
+        db,
+        settings,
+        evidence_service,
+        polish_client=None,
+        recommendation_service=None,
+        generate_client=None,
+    ):
         self.db = db
         self.settings = settings
         self.evidence_service = evidence_service
+        if recommendation_service is None:
+            from backend.zenan_service.services.profile_rule_service import ProfileRuleService
+
+            recommendation_service = RecommendationService(
+                db, evidence_service, ProfileRuleService(db)
+            )
+        # 唯一的「推荐/匹配」入口：排序、条目结构都复用 M1-04 RecommendationService
+        self.recommendation_service = recommendation_service
         if polish_client is None:
             if settings.mock_base_services:
                 polish_client = MockReportPolishClient(settings)
             else:
                 polish_client = DifyReportPolishClient(settings)
         self.polish_client = polish_client
+        if generate_client is None:
+            if settings.mock_base_services:
+                generate_client = MockReportGenerateClient(settings)
+            else:
+                generate_client = DifyReportGenerateClient(settings)
+        self.generate_client = generate_client
 
     # ------------------------------------------------------------------
     # 读取辅助
@@ -174,41 +181,31 @@ class ReportService:
             "target_students": catalog.get("target_students"),
         }
 
-    def _matched_tracks(self, product: dict[str, Any], product_line: str) -> list[dict[str, Any]]:
+    @staticmethod
+    def _matched_tracks(item: dict[str, Any]) -> list[dict[str, Any]]:
+        """把 M1-04 推荐条目里已命中的通道映射成报告展示结构（不重算条件）。"""
         tracks: list[dict[str, Any]] = []
-        for track in product.get("tracks") or []:
+        for track in item.get("recommended_tracks") or []:
             if track.get("status") != "matched":
                 continue
-            detail = track_detail(product_line, str(track.get("id"))) or {}
-            subs = []
-            sub_map = detail.get("sub_projects") or {}
-            for sub_name in track.get("sub_projects") or []:
-                info = sub_map.get(sub_name) if isinstance(sub_map, dict) else None
-                subs.append(
-                    {
-                        "name": sub_name,
-                        "duration": (info or {}).get("duration") or detail.get("duration"),
-                    }
-                )
-            passed = [
-                _condition_summary(cond)
-                for cond in (track.get("conditions") or [])
-                if cond.get("status") == "pass"
+            subs = [
+                {"name": sub.get("name"), "duration": sub.get("duration")}
+                for sub in (track.get("sub_projects") or [])
             ]
             tracks.append(
                 {
-                    "track_id": track.get("id"),
-                    "track_name": track.get("name"),
-                    "duration": detail.get("duration"),
+                    "track_id": track.get("track_id"),
+                    "track_name": track.get("track_name"),
+                    "duration": track.get("duration"),
                     "sub_projects": subs,
-                    "reasons": passed,
+                    "reasons": list(track.get("passed_conditions") or []),
                 }
             )
         return tracks
 
     @staticmethod
     def _base_reasons(
-        product: dict[str, Any], matched_tracks: list[dict[str, Any]]
+        item: dict[str, Any], matched_tracks: list[dict[str, Any]]
     ) -> list[str]:
         reasons: list[str] = []
         for track in matched_tracks:
@@ -219,8 +216,41 @@ class ReportService:
             if text not in reasons:
                 reasons.append(text)
         if not reasons:
-            reasons = sanitize_reasons(product.get("reasons"))
+            reasons = sanitize_reasons(item.get("reasons"))
         return reasons
+
+    @staticmethod
+    def _template_narrative(
+        *,
+        product_line: str,
+        item: dict[str, Any],
+        matched_tracks: list[dict[str, Any]],
+        reasons: list[str],
+        next_questions: list[str],
+    ) -> dict[str, Any]:
+        """规则级模板叙述（不调用 LLM，EX-06 失败时的回退结果）。"""
+        eligibility_label = item.get("eligibility_label") or item.get("eligibility") or "未知"
+        summary = (
+            f"该客户当前对「{product_line}」的研判结论为「{eligibility_label}」。"
+        )
+        sections: list[dict[str, str]] = []
+        if matched_tracks:
+            names = "、".join(
+                str(t.get("track_name") or "") for t in matched_tracks if t.get("track_name")
+            )
+            if names:
+                sections.append({"title": "命中培养通道", "content": names})
+        if reasons:
+            sections.append(
+                {"title": "推荐依据", "content": "；".join(str(r) for r in reasons if r)[:800]}
+            )
+        if next_questions:
+            sections.append(
+                {"title": "下一步建议", "content": "；".join(str(q) for q in next_questions if q)[:800]}
+            )
+        if not sections:
+            sections.append({"title": "说明", "content": "暂无更多可展示信息，建议补充画像后再生成。"})
+        return {"summary": summary, "sections": sections}
 
     def _report_body(
         self,
@@ -228,18 +258,18 @@ class ReportService:
         subject_type: str,
         subject_id: int,
         row: Any,
-        product: dict[str, Any],
+        item: dict[str, Any],
         product_line: str,
         evidence: list[dict[str, Any]],
         polish: bool,
         operator_id: int | None,
     ) -> tuple[dict[str, Any], str]:
-        matched_tracks = self._matched_tracks(product, product_line)
-        base_reasons = self._base_reasons(product, matched_tracks)
-        next_questions = [str(q) for q in (product.get("next_questions") or []) if q]
+        matched_tracks = self._matched_tracks(item)
+        base_reasons = self._base_reasons(item, matched_tracks)
+        next_questions = [str(q) for q in (item.get("next_questions") or []) if q]
         missing_info = [
             _FIELD_LABEL.get(str(key), str(key))
-            for key in (product.get("missing_fields") or [])
+            for key in (item.get("missing_fields") or [])
             if key
         ]
 
@@ -249,10 +279,10 @@ class ReportService:
         if polish:
             result = self.polish_client.polish(
                 product_line=product_line,
-                eligibility=str(product.get("eligibility") or ""),
-                eligibility_label=str(product.get("eligibility_label") or ""),
-                match_label=str(product.get("tier_label") or ""),
-                match_score=product.get("fit_score"),
+                eligibility=str(item.get("eligibility") or ""),
+                eligibility_label=str(item.get("eligibility_label") or ""),
+                match_label=str(item.get("match_label") or ""),
+                match_score=item.get("match_degree"),
                 base_reasons=base_reasons,
                 matched_tracks=matched_tracks,
                 next_questions=next_questions,
@@ -270,6 +300,61 @@ class ReportService:
                 "error_message": result.error_message,
             }
 
+        # M1-06 叙述生成（EX-06）：只基于规则结论简报，不改结论；失败回退模板叙述。
+        narrative_meta: dict[str, Any] = {
+            "mode": "template",
+            "ok": False,
+            "model": "",
+            "error": None,
+            "error_message": None,
+        }
+        narrative = self._template_narrative(
+            product_line=product_line,
+            item=item,
+            matched_tracks=matched_tracks,
+            reasons=reasons,
+            next_questions=next_questions,
+        )
+        if polish:
+            brief = {
+                "product_line": product_line,
+                "eligibility": item.get("eligibility"),
+                "eligibility_label": item.get("eligibility_label"),
+                "match_label": item.get("match_label"),
+                "match_score": item.get("match_degree"),
+                "base_reasons": list(reasons),
+                "matched_tracks": [
+                    {
+                        "track_name": track.get("track_name"),
+                        "sub_projects": [
+                            sub.get("name") for sub in (track.get("sub_projects") or [])
+                        ],
+                        "reasons": list(track.get("reasons") or []),
+                    }
+                    for track in matched_tracks
+                ],
+                "next_questions": next_questions,
+                "missing_info": missing_info,
+            }
+            gen = self.generate_client.generate(brief=brief, operator_id=operator_id)
+            if gen.ok and gen.summary and gen.sections:
+                narrative = {"summary": gen.summary, "sections": gen.sections}
+                narrative_meta = {
+                    "mode": gen.mode,
+                    "ok": True,
+                    "model": gen.model,
+                    "error": None,
+                    "error_message": None,
+                }
+            else:
+                narrative_meta = {
+                    "mode": "template",
+                    "ok": False,
+                    "model": getattr(gen, "model", "") or "",
+                    "error": gen.error,
+                    "error_message": gen.error_message,
+                }
+
         report = {
             "report_version": REPORT_VERSION,
             "catalog_version": CATALOG_VERSION,
@@ -282,16 +367,16 @@ class ReportService:
                 "contact_info": _subject_contact(row),
             },
             "product_line": product_line,
-            "product": self._public_product(product, product_line),
+            "product": self._public_product(item, product_line),
             "result": {
-                "eligibility": product.get("eligibility"),
-                "eligibility_label": product.get("eligibility_label"),
-                "match_score": product.get("fit_score"),
-                "match_label": product.get("tier_label"),
+                "eligibility": item.get("eligibility"),
+                "eligibility_label": item.get("eligibility_label"),
+                "match_score": item.get("match_degree"),
+                "match_label": item.get("match_label"),
                 "rule": {
-                    "rule_id": product.get("rule_id"),
-                    "rule_name": product.get("rule_name"),
-                    "rule_version": product.get("rule_version"),
+                    "rule_id": item.get("rule_id"),
+                    "rule_name": item.get("rule_name"),
+                    "rule_version": item.get("rule_version"),
                 },
                 "matched_tracks": matched_tracks,
                 "recommended_programs": [
@@ -309,6 +394,8 @@ class ReportService:
             },
             "evidence": evidence,
             "llm": llm_meta,
+            "narrative": narrative,
+            "narrative_llm": narrative_meta,
             "disclaimer": DISCLAIMER,
         }
         return report, mode
@@ -328,15 +415,14 @@ class ReportService:
     ) -> dict[str, Any]:
         if product_line and product_line not in PRODUCTS:
             raise ValidationFailed(f"未知产品线：{product_line}")
-        evaluation = self.evidence_service.evaluate_subject(
-            subject_type,
-            subject_id,
+        items = self.recommendation_service.rank_products(
+            subject_type=subject_type,
+            subject_id=subject_id,
             product_lines=[product_line] if product_line else None,
             record_snapshot=record_snapshot,
         )
-        products = list(evaluation.get("products") or [])
-        product = self._pick_product(products, product_line)
-        chosen_line = str(product.get("product_line") or product_line or "")
+        item = self._pick_product(items, product_line)
+        chosen_line = str(item.get("product_line") or product_line or "")
 
         session = self.db.session()
         try:
@@ -346,7 +432,7 @@ class ReportService:
                 subject_type=subject_type,
                 subject_id=subject_id,
                 row=row,
-                product=product,
+                item=item,
                 product_line=chosen_line,
                 evidence=evidence,
                 polish=polish,
@@ -356,7 +442,7 @@ class ReportService:
                 subject_type=subject_type,
                 subject_id=int(subject_id),
                 product_line=chosen_line,
-                rule_id=product.get("rule_id"),
+                rule_id=item.get("rule_id"),
                 report_json=report,
                 llm_mode=mode,
                 generated_by=operator_id,
@@ -372,24 +458,16 @@ class ReportService:
             session.close()
 
     @staticmethod
-    def _pick_product(products: list[dict[str, Any]], product_line: str | None) -> dict[str, Any]:
+    def _pick_product(items: list[dict[str, Any]], product_line: str | None) -> dict[str, Any]:
         if product_line:
-            for product in products:
-                if product.get("product_line") == product_line:
-                    return product
+            for item in items:
+                if item.get("product_line") == product_line:
+                    return item
             raise NotFoundError(f"未找到产品线「{product_line}」的评估结果")
-        if not products:
+        if not items:
             raise ValidationFailed("当前没有可用的产品规则，无法生成报告")
-        ranked = sorted(
-            products,
-            key=lambda item: (
-                _ELIGIBILITY_ORDER.get(item.get("eligibility"), 9),
-                _TIER_ORDER.get(item.get("tier"), 9),
-                -(item.get("fit_score") if item.get("fit_score") is not None else -1.0),
-                str(item.get("product_line") or ""),
-            ),
-        )
-        return ranked[0]
+        # rank_products 已按推荐排序，直接取第一
+        return items[0]
 
     @staticmethod
     def _view(row: CustomerReport) -> dict[str, Any]:
@@ -491,13 +569,14 @@ class ReportService:
 
         rows: list[dict[str, Any]] = []
         for stype, sid in pairs:
-            evaluation = self.evidence_service.evaluate_subject(
-                stype, sid, product_lines=[product_line] if product_line else None,
+            items = self.recommendation_service.rank_products(
+                subject_type=stype,
+                subject_id=sid,
+                product_lines=[product_line] if product_line else None,
                 record_snapshot=False,
             )
-            products = list(evaluation.get("products") or [])
             if product_line:
-                products = [p for p in products if p.get("product_line") == product_line]
+                items = [i for i in items if i.get("product_line") == product_line]
             session = self.db.session()
             try:
                 row = self._load_subject(session, stype, sid)
@@ -508,8 +587,8 @@ class ReportService:
                 }
             finally:
                 session.close()
-            for product in products:
-                chosen_line = str(product.get("product_line") or "")
+            for item in items:
+                chosen_line = str(item.get("product_line") or "")
                 report, _mode = self._report_body(
                     subject_type=stype,
                     subject_id=sid,
@@ -518,7 +597,7 @@ class ReportService:
                         "contact_info": subject_payload["contact"],
                         "background_info": None,
                     })(),
-                    product=product,
+                    item=item,
                     product_line=chosen_line,
                     evidence=evidence,
                     polish=polish,

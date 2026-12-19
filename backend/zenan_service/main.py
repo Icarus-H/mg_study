@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -17,6 +17,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from backend.zenan_service.config import Settings  # noqa: E402
+from backend.zenan_service.auth import get_current_actor  # noqa: E402
 from backend.zenan_service.db import Database  # noqa: E402
 from backend.zenan_service.errors import WriteOpsError  # noqa: E402
 from backend.zenan_service.routers.batch import router as batch_router  # noqa: E402
@@ -32,13 +33,18 @@ from backend.zenan_service.routers.reports import router as reports_router  # no
 from backend.zenan_service.routers.sources import router as sources_router  # noqa: E402
 from backend.zenan_service.routers.stats import router as stats_router  # noqa: E402
 from backend.zenan_service.routers.write_ops import router as write_ops_router  # noqa: E402
-from backend.zenan_service.services.audit_dify_client import DifyAuditClient, MockAuditClient  # noqa: E402
+from backend.zenan_service.services.audit_dify_client import MockAuditClient  # noqa: E402
 from backend.zenan_service.services.audit_service import AuditService  # noqa: E402
+from backend.zenan_service.services.junjie_audit_client import JunjieAuditClient  # noqa: E402
 from backend.zenan_service.services.batch_service import BatchService  # noqa: E402
 from backend.zenan_service.services.compliance_service import ComplianceService  # noqa: E402
 from backend.zenan_service.services.extraction_service import ExtractionService  # noqa: E402
 from backend.zenan_service.services.lead_service import LeadService  # noqa: E402
 from backend.zenan_service.services.pii_mask import mask_output  # noqa: E402
+from backend.zenan_service.services.profile_dimension_client import (  # noqa: E402
+    DifyProfileDimensionClient,
+    MockProfileDimensionClient,
+)
 from backend.zenan_service.services.profile_rule_service import ProfileRuleService  # noqa: E402
 from backend.zenan_service.services.profile_evidence_service import ProfileEvidenceService  # noqa: E402
 from backend.zenan_service.services.profile_review_service import ProfileReviewService  # noqa: E402
@@ -76,27 +82,27 @@ def create_app(
     stats_service: Optional[StatsService] = None,
     batch_service: Optional[BatchService] = None,
     lead_service: Optional[LeadService] = None,
+    profile_dimension_client=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     app = FastAPI(title="zenan_service", version=settings.service_version)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=list(settings.cors_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-Session-Token"],
     )
     db = Database(settings)
     if audit_service is None:
         if settings.mock_base_services:
             audit_service = AuditService(
-                settings, MockAuditClient(), audit_model=MockAuditClient.audit_model, db=db
+                settings, MockAuditClient(), audit_model=MockAuditClient.audit_model
             )
         else:
             audit_service = AuditService(
-                settings, DifyAuditClient(settings), audit_model=settings.audit_model_name, db=db
+                settings, JunjieAuditClient(settings), audit_model=settings.audit_model_name
             )
-    elif getattr(audit_service, "db", None) is None:
-        audit_service.db = db
     if write_ops_service is None:
         write_ops_service = WriteOpsService(settings, db, audit_service)
     if source_service is None:
@@ -117,7 +123,10 @@ def create_app(
         )
     if report_service is None:
         report_service = ReportService(
-            db, settings, evidence_service=profile_evidence_service
+            db,
+            settings,
+            evidence_service=profile_evidence_service,
+            recommendation_service=recommendation_service,
         )
     if compliance_service is None:
         compliance_service = ComplianceService(db)
@@ -134,6 +143,11 @@ def create_app(
         )
     if lead_service is None:
         lead_service = LeadService(settings, db, extraction_service)
+    if profile_dimension_client is None:
+        if settings.mock_base_services:
+            profile_dimension_client = MockProfileDimensionClient(settings)
+        else:
+            profile_dimension_client = DifyProfileDimensionClient(settings)
     app.state.settings = settings
     app.state.audit_service = audit_service
     app.state.db = db
@@ -149,20 +163,23 @@ def create_app(
     app.state.stats_service = stats_service
     app.state.batch_service = batch_service
     app.state.lead_service = lead_service
-    app.include_router(audit_router)
-    app.include_router(write_ops_router)
-    app.include_router(sources_router)
-    app.include_router(extraction_router)
-    app.include_router(extraction_compat_router)
-    app.include_router(profile_router)
-    app.include_router(recommendation_router)
-    app.include_router(reviews_router)
-    app.include_router(reports_router)
-    app.include_router(dedupe_router)
-    app.include_router(compliance_router)
-    app.include_router(stats_router)
-    app.include_router(batch_router)
-    app.include_router(leads_router)
+    app.state.profile_dimension_client = profile_dimension_client
+    # 所有业务路由统一校验俊钦 M0-05 登录态；/health 保持为无业务数据的探活接口。
+    protected = [Depends(get_current_actor)]
+    app.include_router(audit_router, dependencies=protected)
+    app.include_router(write_ops_router, dependencies=protected)
+    app.include_router(sources_router, dependencies=protected)
+    app.include_router(extraction_router, dependencies=protected)
+    app.include_router(extraction_compat_router, dependencies=protected)
+    app.include_router(profile_router, dependencies=protected)
+    app.include_router(recommendation_router, dependencies=protected)
+    app.include_router(reviews_router, dependencies=protected)
+    app.include_router(reports_router, dependencies=protected)
+    app.include_router(dedupe_router, dependencies=protected)
+    app.include_router(compliance_router, dependencies=protected)
+    app.include_router(stats_router, dependencies=protected)
+    app.include_router(batch_router, dependencies=protected)
+    app.include_router(leads_router, dependencies=protected)
 
     # M1-08 输出统一脱敏：所有 JSON 响应默认将手机号/邮箱/证件号等替换为掩码。
     # 明文揭示接口 /api/zenan/compliance/reveal 豁免（它自己负责角色/目的/授权校验与留痕）。
@@ -207,8 +224,9 @@ def create_app(
                 "status": "ok",
                 "service": settings.service_name,
                 "version": settings.service_version,
-                "audit_mode": "mock" if settings.mock_base_services else "dify",
+                "audit_mode": "mock" if settings.mock_base_services else "junjie",
                 "audit_app": settings.audit_app_name,
+                "auth_required": settings.auth_required,
                 "write_ops": "enabled",
                 "source_input": "enabled",
                 "extraction": "enabled",

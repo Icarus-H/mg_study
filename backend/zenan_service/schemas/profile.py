@@ -26,6 +26,15 @@ class ProfileEvaluateRequest(BaseModel):
     record_snapshot: bool = True
 
 
+class DimensionJudgeRequest(BaseModel):
+    """M1-03 维度 LLM 判断（EX-09）：只传脱敏字段，返回各维度分与置信度。"""
+
+    fields: dict[str, Any] = Field(default_factory=dict)
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    source_type: str = "agent_chat"
+    operator_id: int | None = None
+
+
 class RuleValidateRequest(BaseModel):
     rule_content: Any = None
     product_line: str | None = None

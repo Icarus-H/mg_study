@@ -41,6 +41,7 @@ def ok_result(**overrides) -> AuditModelResult:
         confidence=0.95,
         audit_model="deepseek-v4-flash",
         latency_ms=5,
+        audit_log_id=101,
     )
     data.update(overrides)
     return AuditModelResult(**data)
@@ -56,6 +57,8 @@ def make_settings(tmp_path: Path, **overrides) -> Settings:
         data_dir=tmp_path / "data",
         db_fallback_to_sqlite=True,
     )
+    # 旧用例在隔离 SQLite 中验证业务规则；鉴权开关由 test_auth.py 单独覆盖。
+    base.setdefault("auth_required", False)
     base.update(overrides)
     return Settings(**base)
 

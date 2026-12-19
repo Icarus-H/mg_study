@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Request
 
 from backend.zenan_service.errors import NotFoundError, ValidationFailed
 from backend.zenan_service.schemas.profile import (
+    DimensionJudgeRequest,
     DimensionPreviewRequest,
     ProfileEvaluateRequest,
     RuleValidateRequest,
@@ -53,6 +54,37 @@ def preview_dimensions(req: DimensionPreviewRequest):
         "field_catalog_version": FIELD_CATALOG_VERSION,
         "prior_version": PRIOR_VERSION,
         "fields": field_result["fields"],
+        "dimensions": [dimensions[key] for key in DIMENSION_KEYS],
+        "warnings": field_result["warnings"],
+    })
+
+
+@router.post("/dimensions/judge")
+def judge_dimensions(req: DimensionJudgeRequest, request: Request):
+    """M1-03 维度 LLM 判断（EX-09）：返回 LLM 维度分 + 与规则派生合并后的维度。"""
+    if req.source_type not in SOURCE_PRIORS:
+        raise ValidationFailed(f"未知 source_type：{req.source_type}")
+    client = getattr(request.app.state, "profile_dimension_client", None)
+    if client is None:
+        raise ValidationFailed("画像维度判断客户端未初始化")
+    result = client.judge(
+        fields=req.fields,
+        evidence=req.evidence,
+        operator_id=req.operator_id,
+    )
+    llm_dimensions = result.dimensions if result.ok else {}
+    field_result = compute_field_states(req.fields, req.evidence, source_type=req.source_type)
+    dimensions = derive_dimensions(
+        field_result["fields"], llm_dimensions, warnings=field_result["warnings"]
+    )
+    return _ok({
+        "mode": result.mode if result.ok else "template",
+        "ok": bool(result.ok),
+        "model": result.model,
+        "error": result.error,
+        "error_message": result.error_message,
+        "latency_ms": result.latency_ms,
+        "llm_dimensions": llm_dimensions,
         "dimensions": [dimensions[key] for key in DIMENSION_KEYS],
         "warnings": field_result["warnings"],
     })

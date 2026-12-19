@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request
 
+from backend.zenan_service.auth import bind_identity
 from backend.zenan_service.schemas.reviews import (
     ReviewConfigUpdateRequest,
     ReviewCreateRequest,
@@ -33,10 +34,13 @@ def get_config(request: Request):
 def update_config(req: ReviewConfigUpdateRequest, request: Request):
     """修改抽样复核配置（仅 admin/manager）。"""
     provided = req.model_fields_set
+    operator_id, operator_role = bind_identity(
+        getattr(request.state, "actor", None), req.operator_id, req.operator_role
+    )
     service = request.app.state.profile_review_service
     data = service.update_config(
-        operator_id=req.operator_id,
-        operator_role=req.operator_role,
+        operator_id=operator_id,
+        operator_role=operator_role,
         enabled=req.enabled if "enabled" in provided else None,
         sample_rate=req.sample_rate if "sample_rate" in provided else None,
         product_line=req.product_line if "product_line" in provided else ...,
@@ -51,10 +55,13 @@ def update_config(req: ReviewConfigUpdateRequest, request: Request):
 @router.post("/sample/preview")
 def preview_sample(req: ReviewSampleRequest, request: Request):
     """按抽样模式预览候选复核任务（不写库，供用户确认）。"""
+    operator_id, operator_role = bind_identity(
+        getattr(request.state, "actor", None), req.operator_id, req.operator_role
+    )
     service = request.app.state.profile_review_service
     data = service.preview_sample(
-        operator_id=req.operator_id,
-        operator_role=req.operator_role,
+        operator_id=operator_id,
+        operator_role=operator_role,
         limit=req.limit,
         sample_mode=req.sample_mode,
         sample_rate=req.sample_rate,
@@ -71,10 +78,13 @@ def preview_sample(req: ReviewSampleRequest, request: Request):
 @router.post("/sample/apply")
 def apply_sample(req: ReviewSampleRequest, request: Request):
     """确认后批量创建复核任务（pending）。"""
+    operator_id, operator_role = bind_identity(
+        getattr(request.state, "actor", None), req.operator_id, req.operator_role
+    )
     service = request.app.state.profile_review_service
     data = service.apply_sample(
-        operator_id=req.operator_id,
-        operator_role=req.operator_role,
+        operator_id=operator_id,
+        operator_role=operator_role,
         limit=req.limit,
         sample_mode=req.sample_mode,
         sample_rate=req.sample_rate,
@@ -91,13 +101,16 @@ def apply_sample(req: ReviewSampleRequest, request: Request):
 @router.post("")
 def create_review(req: ReviewCreateRequest, request: Request):
     """手动创建一个复核任务（当前评估结果快照写入 profile_review）。"""
+    operator_id, operator_role = bind_identity(
+        getattr(request.state, "actor", None), req.operator_id, req.operator_role
+    )
     service = request.app.state.profile_review_service
     return _ok(
         service.create_manual_review(
             subject_type=req.subject_type,
             subject_id=req.subject_id,
-            operator_id=req.operator_id,
-            operator_role=req.operator_role,
+            operator_id=operator_id,
+            operator_role=operator_role,
             product_line=req.product_line,
         )
     )
@@ -176,12 +189,15 @@ def draft_rule_edit(review_id: int, req: RuleEditDraftRequest, request: Request)
     返回的 write_ops_preview_payload 可直接提交到通用写操作网关的 preview 接口：
     POST /api/zenan/write-ops/preview，action_id=profile.rule.update。
     """
+    operator_id, operator_role = bind_identity(
+        getattr(request.state, "actor", None), req.operator_id, req.operator_role
+    )
     service = request.app.state.profile_review_service
     data = service.draft_rule_edit(
         review_id,
         instruction=req.instruction,
-        operator_id=req.operator_id,
-        operator_role=req.operator_role,
+        operator_id=operator_id,
+        operator_role=operator_role,
         proposed_rule_content=req.proposed_rule_content,
     )
     return _ok(data)

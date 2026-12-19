@@ -12,6 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 
+from backend.zenan_service.auth import bind_identity
 from backend.zenan_service.schemas.reports import ReportExportRequest, ReportGenerateRequest
 from backend.zenan_service.services.report_service import ReportService
 
@@ -29,13 +30,14 @@ def _ok(data):
 @router.post("/generate")
 def generate_report(req: ReportGenerateRequest, request: Request):
     """生成单客户研判报告并保存一版（customer_report）。"""
+    operator_id, _ = bind_identity(getattr(request.state, "actor", None), req.operator_id)
     data = _svc(request).generate_report(
         subject_type=req.subject_type,
         subject_id=req.subject_id,
         product_line=req.product_line,
         polish=req.polish,
         record_snapshot=req.record_snapshot,
-        operator_id=req.operator_id,
+        operator_id=operator_id,
     )
     return _ok(data)
 
@@ -43,12 +45,13 @@ def generate_report(req: ReportGenerateRequest, request: Request):
 @router.post("/export")
 def export_reports(req: ReportExportRequest, request: Request):
     """批量导出研判结果 Excel（列口径固定，见 EXPORT_COLUMNS）。"""
+    operator_id, _ = bind_identity(getattr(request.state, "actor", None), req.operator_id)
     content, filename, row_count = _svc(request).export_excel(
         subject_type=req.subject_type,
         subject_ids=req.subject_ids,
         product_line=req.product_line,
         polish=req.polish,
-        operator_id=req.operator_id,
+        operator_id=operator_id,
     )
     headers = {
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",

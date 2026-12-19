@@ -1,4 +1,8 @@
-"""审计模型客户端：真实模式调用 Dify 工作流，Mock 模式固定通过。"""
+"""审计客户端结果模型、本地 Mock 与旧版 Dify 客户端。
+
+正式模式的审计出口是俊杰 M0-04（见 junjie_audit_client.py）。DifyAuditClient
+仅保留给旧版单测/历史诊断，main.create_app 不再把它接入业务请求。
+"""
 from __future__ import annotations
 
 import json
@@ -27,6 +31,8 @@ class AuditModelResult:
     error: str | None = None  # None=成功；否则为 timeout / network / http_<code> / workflow_failed / invalid_json / bad_response / not_configured
     error_message: str = ""
     latency_ms: int = 0
+    # 仅俊杰 M0-04 返回的真实 ai_audit_log 编号；旧 Dify 直连不产生该编号。
+    audit_log_id: int | None = None
 
 
 class AuditLLMClient(Protocol):
