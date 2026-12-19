@@ -152,3 +152,69 @@ class ExternalClients:
         except Exception as exc:  # noqa: BLE001
             logger.warning("线索服务调用失败：%s", exc)
             return {"status": "failed", "error": str(exc)[:200]}
+
+    # ---------- 用户画像研判：POST /api/zenan/profile/engine/evaluate ----------
+    def profile_evaluate(self, fields: Dict[str, Any]) -> Dict[str, Any] | None:
+        """用当前会话已知字段做只读画像试算；无主体时不写画像库或快照。"""
+        payload = {
+            "stage": "potential",
+            "fields": fields,
+            "source_type": "agent_chat",
+            "record_snapshot": False,
+        }
+        if self.settings.mock_base_services:
+            return self._mock(
+                "zenan.profile.engine.evaluate",
+                payload,
+                {"products": [], "mock": True},
+            )
+        try:
+            resp = httpx.post(
+                self.settings.zenan_base_url.rstrip("/")
+                + "/api/zenan/profile/engine/evaluate",
+                json=payload,
+                timeout=self.settings.external_timeout_seconds,
+            )
+            resp.raise_for_status()
+            body = resp.json()
+            if body.get("code") == 0 and isinstance(body.get("data"), dict):
+                return body["data"]
+            logger.warning("用户画像研判接口返回异常：%s", body.get("message", "unknown"))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("用户画像研判接口调用失败：%s", exc)
+        return None
+
+    def profile_source_ingest(
+        self, content: str, visitor_session_id: str, source_channel: str
+    ) -> Dict[str, Any]:
+        """经泽楠现有来源接口保存用户明确确认的画像事实。"""
+        payload = {
+            "content": content,
+            "source_type": "text",
+            "auto_extract": True,
+            "visitor_session_id": visitor_session_id,
+            "source_channel": source_channel,
+        }
+        if self.settings.mock_base_services:
+            return self._mock(
+                "zenan.sources.text",
+                payload,
+                {"status": "mock", "saved": False},
+            )
+        try:
+            resp = httpx.post(
+                self.settings.zenan_base_url.rstrip("/") + "/api/zenan/sources/text",
+                json=payload,
+                timeout=self.settings.external_timeout_seconds,
+            )
+            resp.raise_for_status()
+            body = resp.json()
+            if body.get("code") == 0 and isinstance(body.get("data"), dict):
+                data = body["data"]
+                if data.get("parse_status") == "success" and data.get("id"):
+                    return {"status": "saved", "source_id": data["id"], "details": data}
+                return {"status": "failed", "error": data.get("parse_error") or "来源解析未成功"}
+            return {"status": "failed", "error": body.get("message", "来源接口返回异常")}
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("画像来源录入接口调用失败：%s", exc)
+            return {"status": "failed", "error": str(exc)[:200]}

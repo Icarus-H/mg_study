@@ -147,6 +147,7 @@ class Settings:
     embedding_cache_dir: Path = field(default_factory=lambda: SERVICE_DIR / "data" / "models")
     auto_ingest: bool = True
     auto_seed: bool = True
+    cors_origins: list[str] = field(default_factory=lambda: ["http://localhost", "http://127.0.0.1"])
 
     # 客服业务
     human_online_hours: str = "工作日 9:00-18:00"
@@ -201,8 +202,15 @@ class Settings:
         s.embedding_cache_dir = Path(
             os.getenv("EMBEDDING_CACHE_DIR", str(s.data_dir / "models"))
         )
-        s.auto_ingest = _env_bool("LVQING_AUTO_INGEST", True)
-        s.auto_seed = _env_bool("LVQING_AUTO_SEED", True)
+        s.auto_ingest = _env_bool("LVQING_AUTO_INGEST", False)
+        s.auto_seed = _env_bool("LVQING_AUTO_SEED", False)
+        s.cors_origins = [
+            origin.strip()
+            for origin in os.getenv(
+                "LVQING_CORS_ORIGINS", "http://localhost,http://127.0.0.1"
+            ).split(",")
+            if origin.strip()
+        ]
 
         dsn = os.getenv("DB_DSN", "").strip()
         if not dsn:

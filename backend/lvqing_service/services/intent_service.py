@@ -50,7 +50,8 @@ INTENT_KEYWORDS: Dict[str, List[str]] = {
     "faq": [
         "费用", "多少钱", "退费", "退款", "流程", "怎么申请", "需要什么材料", "多久",
         "常见", "靠谱吗", "合同", "发票", "服务费", "申请步骤", "怎么收费", "分期",
-        "什么时候出结果", "能保证", "成功率",
+        "什么时候出结果", "能保证", "成功率", "工作时间", "上班时间", "客服时间",
+        "在线时间", "几点上班", "几点下班", "几点有人",
     ],
     "casual_chat": [
         "你好", "您好", "嗨", "hi", "hello", "在吗", "谢谢", "感谢", "哈哈", "早安",
@@ -78,6 +79,8 @@ SENSITIVE_WORDS = [
     "洗钱", "枪支", "暴力", "恐怖", "诈骗教程",
 ]
 GREETING_ONLY = {"你好", "您好", "嗨", "hi", "hello", "在吗", "在么", "有人吗", "你好呀"}
+# “人工客服的工作时间”这类问法含“人工客服”，但问的是 FAQ，不是要转人工
+FAQ_TIME_RE = re.compile(r"(工作时间|上班时间|客服时间|在线时间|几点上班|几点下班|几点有人)")
 
 
 def _count_hits(text: str, words: List[str]) -> int:
@@ -98,7 +101,7 @@ def detect_specials(text: str) -> List[Dict[str, Any]]:
         out.append({"intent": "sensitive", "confidence": 0.9, "label": SPECIAL_INTENTS["sensitive"]})
     if _count_hits(text, COMPLAINT_WORDS) > 0:
         out.append({"intent": "complaint", "confidence": 0.9, "label": SPECIAL_INTENTS["complaint"]})
-    if _count_hits(text, HUMAN_WORDS) > 0:
+    if _count_hits(text, HUMAN_WORDS) > 0 and not FAQ_TIME_RE.search(text):
         out.append({"intent": "human_agent", "confidence": 0.9, "label": SPECIAL_INTENTS["human_agent"]})
     return out
 

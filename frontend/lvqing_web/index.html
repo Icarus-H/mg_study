@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2f6bff" />
+  <title>粤教服务 · AI 留学顾问</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="avatar" aria-hidden="true">吕</div>
+        <div>
+          <h1>粤教服务 · AI 留学顾问</h1>
+          <p class="sub">吕青 · 留学政策 / 项目推荐 / 活动报名</p>
+        </div>
+      </div>
+      <button id="newChat" class="ghost-btn" type="button">新对话</button>
+    </header>
+
+    <main id="messages" class="messages" aria-live="polite"></main>
+
+    <div id="quickReplies" class="quick-replies" aria-label="快捷提问">
+      <button type="button">新加坡本科申请条件是什么？</button>
+      <button type="button">最近有什么活动可以参加？</button>
+      <button type="button">客服工作时间是几点？</button>
+      <button type="button">帮我推荐留学项目</button>
+      <button type="button">我要转人工</button>
+    </div>
+
+    <form id="composer" class="composer">
+      <textarea id="input" rows="1" maxlength="4000" placeholder="输入你的问题，例如：新加坡本科申请条件是什么？"></textarea>
+      <button id="send" type="submit">发送</button>
+    </form>
+    <p class="footnote">AI 回答仅供参考，重要信息请以顾问确认为准。</p>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>

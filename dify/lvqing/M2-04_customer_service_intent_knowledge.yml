@@ -284,11 +284,11 @@ workflow:
         isInIteration: false
         isInLoop: false
         sourceType: if-else
-        targetType: knowledge-retrieval
-      id: 1797585758356-70797eb0-d074-4ba2-8bf0-eb3ee16820c4-1711528770201-target
+        targetType: llm
+      id: 1797585758356-70797eb0-d074-4ba2-8bf0-eb3ee16820c4-1798010000004-target
       source: '1797585758356'
       sourceHandle: 70797eb0-d074-4ba2-8bf0-eb3ee16820c4
-      target: '1711528770201'
+      target: '1798010000004'
       targetHandle: target
       type: custom
       zIndex: 0
@@ -309,11 +309,47 @@ workflow:
         isInLoop: false
         sourceType: if-else
         targetType: knowledge-retrieval
-      id: 1797585758356-true-1711528768556-target
+      id: 1797585758356-true-1711528770201-target
       selected: false
       source: '1797585758356'
       sourceHandle: 'true'
+      target: '1711528770201'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: template-transform
+      id: 1798010000004-source-1798010000006-target
+      source: '1798010000004'
+      sourceHandle: source
+      target: '1798010000006'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: template-transform
+        targetType: knowledge-retrieval
+      id: 1798010000006-source-1711528768556-target
+      source: '1798010000006'
+      sourceHandle: source
       target: '1711528768556'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1798010000004-fail-branch-1798010000005-target
+      source: '1798010000004'
+      sourceHandle: fail-branch
+      target: '1798010000005'
       targetHandle: target
       type: custom
       zIndex: 0
@@ -402,10 +438,81 @@ workflow:
       width: 242
       zIndex: 0
     - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 在公司业务/留学政策知识分支中先提取一个主要问题，副问题留给下一轮，避免混合检索。
+        error_strategy: fail-branch
+        memory:
+          role_prefix:
+            assistant: ''
+            user: ''
+          window:
+            enabled: false
+            size: 50
+        model:
+          completion_params:
+            temperature: 0
+          mode: chat
+          name: deepseek-v4.1-flash
+          provider: langgenius/tongyi/tongyi
+        model_selector: null
+        prompt_template:
+        - id: lvqing-primary-query-system
+          role: system
+          text: '你是客服问题整理器，不回答问题。只输出用户最先提出的一个实质问题原文。忽略问候和客套语；如果只有一个实质问题，原样输出；如果有多个，按出现顺序只保留第一个，去掉后续问题。不得补充事实、解释、引号、标签或其他文字。'
+        - id: lvqing-primary-query-user
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        title: 提取当前主问题
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 122
+      id: '1798010000004'
+      position:
+        x: 1410
+        y: 31
+      positionAbsolute:
+        x: 1410
+        y: 31
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        title: 清洗主问题
+        type: template-transform
+        template: "{{ primary.split('</think>')[-1] | trim }}"
+        variables:
+        - variable: primary
+          value_selector:
+          - '1798010000004'
+          - text
+          value_type: string
+      id: '1798010000006'
+      position:
+        x: 1607
+        y: 190
+      positionAbsolute:
+        x: 1607
+        y: 190
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      height: 82
+    - data:
         dataset_ids:
         - fjJIV/Zwo1YNCJsKpQOJS0uepDFAGZWrC807VTBhAGiQjs9dFAe5t3mMdP7hXRiH
         - slo525CavaV/YVRRby7X1daCF0PGv7BmTUQvUR3Ct1CUur4VaNrSMBJXSmcJuCcl
         - VsuFjgEukkjH83ccO5nyA9LVooSN5Dk1MEi+i+bmo19t9Po3YLrX8soHYKpZ8Wht
+        - aEhnRC+dbeLJv38DySAYQsRWFam6pRi46VnoCZbCpzAv2azJwBtMeVuI9RqZjSgL
+        - 0Z1xXIsQ/jzgE1o8d7rG2MKBOw/2MhDO1mcZepgrs3j5dnWP4TG3oKLs3e2hWW38
         desc: 公司业务与政策回答使用，导入后核对公开资料来源
         multiple_retrieval_config:
           reranking_enable: true
@@ -413,11 +520,11 @@ workflow:
           reranking_model:
             model: gte-rerank-v2
             provider: langgenius/tongyi/tongyi
-          top_k: 4
+          top_k: 8
         query_attachment_selector: []
         query_variable_selector:
-        - '1711528708197'
-        - sys.query
+        - '1798010000006'
+        - output
         retrieval_mode: multiple
         selected: false
         single_retrieval_config:
@@ -507,6 +614,27 @@ workflow:
       width: 241
       zIndex: 0
     - data:
+        answer: 我没能准确拆分您这句话里的多个问题。请先把最想了解的一个问题单独发给我，我回答后再继续处理其他问题。
+        desc: 问题拆分模型调用失败时，请用户一次问一个问题。
+        selected: false
+        title: 拆分失败提示
+        type: answer
+        variables: []
+      height: 130
+      id: '1798010000005'
+      position:
+        x: 1660
+        y: 680
+      positionAbsolute:
+        x: 1660
+        y: 680
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
         context:
           enabled: true
           variable_selector:
@@ -548,7 +676,12 @@ workflow:
             并根据用户问题的语言进行回答。
 
 
-            客服回答规则：只根据知识库上下文回答公司、项目和留学政策问题；上下文没有明确依据时，说明当前资料无法确认，并建议用户补充问题或联系人工。不得编造费用、申请条件、截止日期、签证结果或录取承诺。涉及投诉、退款、个人信息、安全问题或用户要求人工时，不要自行处理，提示转人工。尽量用简洁中文回答；资料明确时可注明对应知识来源。'
+            客服回答规则：只根据知识库上下文回答公司、项目和留学政策问题；上下文没有明确依据时，说明当前资料无法确认，并建议用户补充问题或联系人工。不得编造费用、申请条件、截止日期、签证结果或录取承诺。涉及投诉、退款、个人信息、安全问题或用户要求人工时，不要自行处理，提示转人工。尽量用简洁中文回答；资料明确时可注明对应知识来源。多主题问题要逐项检查检索上下文：上下文有依据的主题按资料回答；没有覆盖的主题只说“本次检索未找到这部分资料，请把这个问题单独发我”，不得声称公司没有该业务、知识库没有该资料或该信息不存在。不得用模型常识补全缺失内容。新加坡院校申请要求必须按具体学校、专业及申请年度说明；若上下文没有相应学校官方招生来源，不得把通用指南中的固定分数、排名比例或往年申请日期说成官方门槛/当年时间表，应说明需以院校官方招生页面为准。'
+        - id: lvqing-primary-query-answer-user
+          role: user
+          text: |-
+            用户原话：{{#sys.query#}}
+            本轮只回答的问题：{{#1798010000006.output#}}。只回答这个问题；如原话还包含其他问题，回答后请用户再单独提出下一个问题。
         selected: false
         title: LLM
         type: llm
@@ -724,7 +857,9 @@ workflow:
             知识库上下文：{{#context#}}'
         - id: 35914f5f-d7ca-412b-9fa4-f1229f838e99
           role: user
-          text: '{{#sys.query#}}'
+          text: |-
+            用户原话：{{#sys.query#}}
+            本轮只回答的问题：{{#1798010000006.output#}}。只回答这个问题；如原话还包含其他问题，回答后请用户再单独提出下一个问题。
         selected: false
         title: LLM 3
         type: llm

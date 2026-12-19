@@ -5,7 +5,7 @@
 工作流在团队 Dify 的 Chatflow 应用 **M0-06 模型降级基类** 中配置。已使用应用 API Key 经本地接口发起真实请求，得到 `OK`；后续修改工作流后仍需在 Dify 中发布新版本。
 
 ```text
-开始 → 主模型（deepseek-flash） ─ 成功 → 直接回复（LLM / text）
+开始 → 主模型（deepseek-v4-flash） ─ 成功 → 直接回复（LLM / text）
                          └ 失败 → 备用模型（deepseek-v4-flash）
                                       └ 输出 → 备用模型回复（备用模型 / text）
 ```

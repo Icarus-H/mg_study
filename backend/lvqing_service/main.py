@@ -23,7 +23,8 @@ if __package__ in (None, ""):
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -134,7 +135,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=settings.cors_origins,
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -215,6 +216,15 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 "mock_llm": settings.mock_llm,
             }
         )
+
+    # 官网客服前端（frontend/lvqing_web）同源托管在 /web/，访问根路径自动跳转
+    web_dir = Path(__file__).resolve().parents[2] / "frontend" / "lvqing_web"
+    if (web_dir / "index.html").is_file():
+        app.mount("/web", StaticFiles(directory=str(web_dir), html=True), name="lvqing_web")
+
+        @app.get("/", include_in_schema=False)
+        def web_home():
+            return RedirectResponse(url="/web/")
 
     return app
 
