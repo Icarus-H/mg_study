@@ -36,7 +36,11 @@ def settings(tmp_path):
 
 @pytest.fixture
 def app(settings):
-    return create_app(settings)
+    app = create_app(settings)
+    # Tests must stay deterministic even when a developer has real Dify keys
+    # in a local .env file. Live Dify calls are covered by manual integration.
+    app.state.chat.customer_dify = None
+    return app
 
 
 @pytest.fixture

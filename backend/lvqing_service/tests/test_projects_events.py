@@ -1,6 +1,7 @@
 """项目查询/推荐、活动报名测试。"""
 from __future__ import annotations
 
+from backend.lvqing_service.models import CourseProject, EventLecture
 from conftest import seed_business_data
 
 
@@ -38,6 +39,22 @@ def test_project_not_found(client):
     r = client.get("/api/lvqing/projects/99999")
     assert r.status_code == 404
     assert r.json()["code"] == 4041
+
+
+def test_inactive_project_is_hidden_from_detail(client, app):
+    seed_business_data(app)
+    db = app.state.database.session()
+    try:
+        project = db.query(CourseProject).first()
+        project.status = 0
+        project_id = project.id
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.get(f"/api/lvqing/projects/{project_id}")
+    assert response.status_code == 404
+    assert response.json()["code"] == 4041
 
 
 def test_events_list_register_cancel_and_mask(client, app):
@@ -79,6 +96,38 @@ def test_events_list_register_cancel_and_mask(client, app):
     )
     assert r.json()["code"] == 0
     assert r.json()["data"]["registration"]["status"] == "cancelled"
+
+
+def test_full_event_waitlist_is_promoted_after_cancellation(client, app):
+    seed_business_data(app)
+    db = app.state.database.session()
+    try:
+        event = db.query(EventLecture).first()
+        event.max_participants = 1
+        db.commit()
+        event_id = event.id
+    finally:
+        db.close()
+
+    first = client.post(
+        f"/api/lvqing/events/{event_id}/register",
+        json={"customer_name": "张三", "contact_info": "13812345678"},
+    ).json()["data"]
+    second = client.post(
+        f"/api/lvqing/events/{event_id}/register",
+        json={"customer_name": "李四", "contact_info": "13912345678"},
+    ).json()["data"]
+    assert first["status"] == "registered"
+    assert second["status"] == "waitlisted"
+    assert second["waitlist_position"] == 1
+
+    cancelled = client.post(
+        f"/api/lvqing/events/registrations/{first['registration']['id']}/cancel",
+        json={"contact_info": "13812345678"},
+    ).json()["data"]
+    assert cancelled["promoted"]["customer_name"] == "李四"
+    assert cancelled["promoted"]["status"] == "registered"
+    assert cancelled["event"]["current_participants"] == 1
 
 
 def test_event_register_validation(client, app):

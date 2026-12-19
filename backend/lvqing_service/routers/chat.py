@@ -18,7 +18,13 @@ router = APIRouter(prefix="/api/lvqing/chat", tags=["客服对话"])
 def chat_message(req: ChatRequest, request: Request, db: Session = Depends(get_db)):
     chat = request.app.state.chat
     session_id = (req.session_id or uuid.uuid4().hex[:32]).strip()
-    result = chat.handle_message(db, session_id, req.message, user_id=req.user_id)
+    result = chat.handle_message(
+        db,
+        session_id,
+        req.message,
+        user_id=req.user_id,
+        channel=req.channel,
+    )
     return ok(result)
 
 

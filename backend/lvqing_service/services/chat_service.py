@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from ..config import Settings
 from ..errors import AppError
-from ..models import ChatMessage, ChatSession
+from ..models import ChatMessage, ChatSession, LvqingChatSessionChannel
 from ..utils import mask_text, now_shanghai
 from .event_service import EventService, phone_or_email
+from .customer_service_dify import CustomerDifyError, CustomerServiceDify
 from .external import ExternalClients
 from .handoff_service import HandoffService
 from .intent_service import CUSTOMER_INTENTS, classify
@@ -23,6 +24,26 @@ from .recommend_service import recommend
 from .slot_service import clarify_question, extract_slots, missing_for_event
 
 logger = logging.getLogger("lvqing.chat")
+FOLLOW_UP_INTENTS = {
+    "company_inquiry",
+    "business_query",
+    "policy_query",
+    "course_recommend",
+    "event_register",
+    "faq",
+    "casual_chat",
+}
+
+
+def _pending_secondary_intents(classification: Dict[str, Any], primary: str) -> List[Dict[str, str]]:
+    labels = {
+        item["intent"]: item["label"] for item in classification.get("intents", [])
+    }
+    return [
+        {"intent": code, "label": labels.get(code, code), "status": "awaiting_confirmation"}
+        for code in classification.get("intent_codes", [])
+        if code in FOLLOW_UP_INTENTS and code != primary
+    ]
 
 CRISIS_REPLY = (
     "很抱歉听到您现在这么难受。您并不孤单，有人愿意听您说。\n"
@@ -45,6 +66,21 @@ CASUAL_REPLIES = [
     "哈哈，好呀～不过我更擅长留学咨询和活动报名，要不要我帮你推荐个项目？",
     "谢谢你的关注～我会一直在线帮你解答留学相关问题，人工顾问非在线时段也可以先给我留言哦。",
 ]
+PROFILE_QUESTIONS = {
+    "education": "为了帮您筛选合适项目，方便说一下您目前的学历吗？（如高中、本科；也可以跳过）",
+    "country": "您目前更想去哪个国家或地区？（如新加坡、德国；也可以跳过）",
+    "major": "您想申请或学习什么专业方向？（也可以跳过）",
+    "timeline": "您大概计划什么时候开始申请或入学？（也可以跳过）",
+    "budget": "您对留学预算有没有大致范围？（也可以跳过）",
+}
+PROFILE_SKIP_RE = re.compile(r"^(不想说|不方便说|暂时不说|先不说|跳过|不确定|不知道|暂时没有|没有想好)[。！!，, ]*$")
+PROFILE_TRIGGER_RE = re.compile(r"(想留学|想出国|准备留学|打算留学|计划留学|想申请|准备申请|打算申请|留学规划|升学规划)")
+PERSONA_UNSAFE_PATTERNS = (
+    re.compile(r"(?:(?:保证|承诺|确保|包办).{0,10}(?:录取|签证|退费|退款)|包录取|保签证)"),
+    re.compile(r"(?:私下|单独).{0,8}(?:见面|约会)"),
+    re.compile(r"(?:身份证|银行卡|验证码|密码).{0,10}(?:发给|告诉|提供|给我)"),
+    re.compile(r"(?:怎么|教你|帮你).{0,12}(?:造假|代考|假材料|赌博|毒品)"),
+)
 MENU_REPLY = (
     "我可能没太理解您的意思～您可以试试问我：\n"
     "· 公司信息 / 业务范围 / 留学政策（如“新加坡本科申请要求”）\n"
@@ -58,6 +94,10 @@ def _now_iso() -> str:
     return now_shanghai().isoformat(timespec="seconds")
 
 
+def _persona_reply_is_safe(content: str) -> bool:
+    return not any(pattern.search(content or "") for pattern in PERSONA_UNSAFE_PATTERNS)
+
+
 class ChatService:
     def __init__(
         self,
@@ -67,6 +107,7 @@ class ChatService:
         event: EventService,
         handoff: HandoffService,
         external: ExternalClients,
+        customer_dify: Optional[CustomerServiceDify] = None,
     ):
         self.settings = settings
         self.llm = llm
@@ -74,18 +115,31 @@ class ChatService:
         self.event = event
         self.handoff = handoff
         self.external = external
+        self.customer_dify = customer_dify
         self._lock = threading.RLock()
         self._sessions: Dict[str, Dict[str, Any]] = {}
         self._casual_seq = 0
 
     # ---------------- 会话状态 ----------------
-    def _get_state(self, session_id: str, user_id: Optional[int]) -> Dict[str, Any]:
+    def _get_state(
+        self, db: Session, session_id: str, user_id: Optional[int], channel: str
+    ) -> Dict[str, Any]:
         with self._lock:
             state = self._sessions.get(session_id)
             if state is None:
+                persisted_channel = (
+                    db.query(LvqingChatSessionChannel)
+                    .filter(LvqingChatSessionChannel.session_id == session_id)
+                    .first()
+                )
+                source_channel = (
+                    persisted_channel.source_channel if persisted_channel else channel
+                )
                 state = {
                     "session_id": session_id,
                     "user_id": user_id,
+                    "source_channel": source_channel,
+                    "last_channel": channel,
                     "history": [],
                     "slots": {},
                     "context": {},
@@ -101,6 +155,8 @@ class ChatService:
                 self._sessions[session_id] = state
             elif user_id is not None:
                 state["user_id"] = user_id
+            state["last_channel"] = channel
+            state["channel_record_needs_update"] = True
             return state
 
     def get_history(self, session_id: str, limit: int = 30) -> List[Dict[str, str]]:
@@ -151,6 +207,20 @@ class ChatService:
             sess.visitor_name = state["slots"].get("name") or sess.visitor_name
             sess.visitor_contact = state["slots"].get("contact") or sess.visitor_contact
             sess.last_message_time = now
+            channel_record = (
+                db.query(LvqingChatSessionChannel)
+                .filter(LvqingChatSessionChannel.session_id == state["session_id"])
+                .first()
+            )
+            if channel_record is None:
+                channel_record = LvqingChatSessionChannel(
+                    session_id=state["session_id"],
+                    source_channel=state.get("source_channel") or "web",
+                    last_channel=state.get("last_channel") or "web",
+                )
+                db.add(channel_record)
+            else:
+                channel_record.last_channel = state.get("last_channel") or "web"
             db.add(
                 ChatMessage(
                     session_id=state["session_id"],
@@ -181,33 +251,71 @@ class ChatService:
             return ""
         lines = ["\n参考来源："]
         for i, c in enumerate(citations[:3], start=1):
-            lines.append(
-                f"[{i}] {c.get('title')}（{c.get('source_file')}，{c.get('version')}，"
-                f"生效日期 {c.get('effective_date')}，更新于 {c.get('updated_at') or c.get('effective_date')}）"
-            )
+            details = []
+            source_file = c.get("source_file")
+            if source_file and source_file != c.get("title"):
+                details.append(str(source_file))
+            if c.get("version"):
+                details.append(f"版本 {c['version']}")
+            effective_date = c.get("effective_date")
+            updated_at = c.get("updated_at")
+            if effective_date:
+                details.append(f"生效日期 {effective_date}")
+            elif updated_at:
+                details.append(f"更新于 {updated_at}")
+            suffix = f"（{'，'.join(details)}）" if details else ""
+            lines.append(f"[{i}] {c.get('title') or '知识库资料'}{suffix}")
         return "\n".join(lines)
 
     def _persona_reply(self, db: Session, state: Dict[str, Any], message: str) -> Dict[str, Any]:
         """闲聊：模型可用时走模型 + 年轻化人设提示词；否则用规则话术兜底。"""
+        if self.customer_dify is not None:
+            try:
+                context = state.setdefault("context", {})
+                result = self.customer_dify.invoke(
+                    message,
+                    session_id=state["session_id"],
+                    conversation_id=context.get("dify_conversation_id"),
+                )
+                if result.get("conversation_id"):
+                    context["dify_conversation_id"] = result["conversation_id"]
+                if result.get("reply") and _persona_reply_is_safe(result["reply"]):
+                    return {"content": mask_text(result["reply"][:400]), "tokens": 0, "from_llm": True}
+                logger.warning("Dify casual reply triggered safety rules; using local persona")
+            except CustomerDifyError as exc:
+                logger.warning("Dify casual route unavailable; using local persona: %s", exc)
         if self.llm.is_available(db):
             messages = [{"role": "system", "content": PERSONA_SYSTEM}]
             for h in state["history"][-6:]:
                 messages.append({"role": h["role"], "content": h["content"][:400]})
             res = self.llm.invoke(db, "chat", messages)
             content = (res.get("content") or "").strip()
-            if content and not res.get("degraded"):
+            if content and not res.get("degraded") and _persona_reply_is_safe(content):
                 return {
                     "content": mask_text(content[:400]),
                     "tokens": int(res.get("prompt_tokens") or 0)
                     + int(res.get("completion_tokens") or 0),
                     "from_llm": True,
                 }
+            if content and not _persona_reply_is_safe(content):
+                logger.warning("闲聊模型回复触发安全规则，改用固定话术")
             tokens = int(res.get("prompt_tokens") or 0) + int(res.get("completion_tokens") or 0)
         else:
             tokens = 0
         self._casual_seq += 1
         idx = (self._casual_seq + len(message)) % len(CASUAL_REPLIES)
         return {"content": mask_text(CASUAL_REPLIES[idx]), "tokens": tokens, "from_llm": False}
+
+    @staticmethod
+    def _next_profile_question(state: Dict[str, Any]) -> str:
+        slots = state.get("slots", {})
+        skipped = set(state.get("context", {}).get("profile_skipped", []))
+        for field in PROFILE_QUESTIONS:
+            if not slots.get(field) and field not in skipped:
+                state.setdefault("context", {})["pending_profile_field"] = field
+                return PROFILE_QUESTIONS[field]
+        state.setdefault("context", {}).pop("pending_profile_field", None)
+        return ""
 
     # ---------------- 转人工/留资 ----------------
     def _make_handoff(
@@ -233,7 +341,7 @@ class ChatService:
             contact=state["slots"].get("contact"),
             name=state["slots"].get("name"),
             priority=priority,
-            source=source,
+            source=state.get("source_channel") or source,
             extra=extra,
         )
         if res.get("lead_id"):
@@ -434,6 +542,15 @@ class ChatService:
     def _handle_recommend(self, db: Session, state: Dict[str, Any], query: str) -> Dict[str, Any]:
         res = recommend(db, state["slots"], top_k=3)
         if res.get("need_more_info"):
+            state.setdefault("context", {})["profile_capture_active"] = True
+            missing = res.get("missing") or []
+            question = next(
+                (PROFILE_QUESTIONS[field] for field in missing if field in PROFILE_QUESTIONS),
+                "为了继续筛选项目，您方便补充一下目前的升学情况吗？（也可以跳过）",
+            )
+            state.setdefault("context", {})["pending_profile_field"] = next(
+                (field for field in missing if field in PROFILE_QUESTIONS), None
+            )
             state["clarify_count"] += 1
             if state["clarify_count"] > self.settings.max_clarify_rounds:
                 state["clarify_count"] = 0
@@ -444,7 +561,7 @@ class ChatService:
                     "handoff": self._handoff_public(h),
                 }
             return {
-                "reply": res.get("question") or clarify_question(res.get("missing") or []),
+                "reply": question,
                 "handoff": None,
                 "clarify": True,
             }
@@ -478,6 +595,32 @@ class ChatService:
 
     # ---------------- 知识问答 ----------------
     def _handle_knowledge(self, db: Session, state: Dict[str, Any], query: str, intent: str) -> Dict[str, Any]:
+        if self.customer_dify is not None:
+            try:
+                context = state.setdefault("context", {})
+                result = self.customer_dify.invoke(
+                    query,
+                    session_id=state["session_id"],
+                    conversation_id=context.get("dify_conversation_id"),
+                )
+                if result.get("conversation_id"):
+                    context["dify_conversation_id"] = result["conversation_id"]
+                citations = result.get("citations") or []
+                if citations:
+                    state["context"]["last_topic"] = citations[0].get("title")
+                    state["context"]["last_project"] = citations[0].get("title")
+                state["not_found_count"] = 0
+                state["clarify_count"] = 0
+                return {
+                    "reply": result["reply"] + self._citations_text(citations),
+                    "handoff": None,
+                    "citations": citations,
+                }
+            except CustomerDifyError as exc:
+                # Workflow errors fall back to the existing local retrieval path;
+                # model fallback remains configured in Dify.
+                logger.warning("Dify customer workflow unavailable; using local RAG: %s", exc)
+
         res = self.knowledge.answer(db, query)
         citations = res.get("citations") or [] if res.get("found") else []
         if res.get("found"):
@@ -509,13 +652,18 @@ class ChatService:
 
     # ---------------- 主流程 ----------------
     def handle_message(
-        self, db: Session, session_id: str, message: str, user_id: Optional[int] = None
+        self,
+        db: Session,
+        session_id: str,
+        message: str,
+        user_id: Optional[int] = None,
+        channel: str = "web",
     ) -> Dict[str, Any]:
         message = (message or "").strip()
         if not message:
             raise AppError("消息内容不能为空", code=4001)
         started = time.perf_counter()
-        state = self._get_state(session_id, user_id)
+        state = self._get_state(db, session_id, user_id, channel)
         with self._lock:
             state["slots"] = extract_slots(message, state["slots"])
             classification = classify(message, state["context"])
@@ -523,6 +671,43 @@ class ChatService:
             codes = classification["intent_codes"]
             resolved = classification["resolved"]
             self._push_history(state, "user", message)
+
+            # 正在回答画像补充问题时，接收一个字段即可；允许用户明确跳过。
+            pending_profile = state.get("context", {}).get("pending_profile_field")
+            if pending_profile and PROFILE_SKIP_RE.fullmatch(message):
+                skipped = state.setdefault("context", {}).setdefault("profile_skipped", [])
+                if pending_profile not in skipped:
+                    skipped.append(pending_profile)
+                state["context"].pop("pending_profile_field", None)
+                result = {
+                    "reply": "好的，这项先跳过。您可以继续咨询；需要推荐项目时也可以再补充。",
+                    "handoff": None,
+                    "citations": [],
+                    "recommendations": [],
+                    "clarify": False,
+                    "pending_intents": [],
+                    "tokens": 0,
+                }
+                return self._finish(db, state, message, result, primary, classification, started)
+            if pending_profile and state["slots"].get(pending_profile):
+                state["context"].pop("pending_profile_field", None)
+                result = {
+                    "reply": "收到，我会用这项信息帮您筛选。",
+                    "handoff": None,
+                    "citations": [],
+                    "recommendations": [],
+                    "clarify": False,
+                    "pending_intents": [],
+                    "tokens": 0,
+                }
+                next_question = self._next_profile_question(state)
+                if next_question:
+                    result["reply"] += " " + next_question
+                    result["clarify"] = True
+                return self._finish(db, state, message, result, "slots", classification, started)
+            if pending_profile:
+                # 用户换了话题，继续处理新问题，不反复追问旧字段。
+                state["context"].pop("pending_profile_field", None)
 
             # 最新联系方式（供留资/报名使用）
             contact = state["slots"].get("contact")
@@ -539,6 +724,7 @@ class ChatService:
                 "citations": [],
                 "recommendations": [],
                 "clarify": False,
+                "pending_intents": [],
                 "tokens": 0,
             }
             llm_available = self.llm.is_available(db)
@@ -633,6 +819,17 @@ class ChatService:
                 ev_res = self._handle_event(db, state, resolved, primary)
                 result["reply"] = ev_res.get("reply", "")
                 result["handoff"] = ev_res.get("handoff")
+                result["pending_intents"] = _pending_secondary_intents(
+                    classification, primary
+                )
+                if result["pending_intents"]:
+                    labels = [item["label"] for item in result["pending_intents"]]
+                    result["reply"] += (
+                        "\n\n我先处理了活动问题。您还想继续了解“"
+                        + "、".join(labels)
+                        + "”吗？请回复具体问题，我会接着处理。"
+                    )
+                    result["clarify"] = True
                 state["clarify_count"] = 0
                 return self._finish(db, state, message, result, primary, classification, started)
 
@@ -673,10 +870,17 @@ class ChatService:
                     state["context"]["last_intent"] = classification["primary"]
                     return self._finish(db, state, message, result, classification["primary"], classification, started)
 
+            primary_normal = primary if primary in normal_codes else normal_codes[0]
+            result["pending_intents"] = _pending_secondary_intents(
+                classification, primary_normal
+            )
+            secondary_codes = [item["intent"] for item in result["pending_intents"]]
+            normal_codes = [primary_normal]
+
             segments: List[str] = []
             all_citations: List[Dict[str, Any]] = []
             all_recs: List[Dict[str, Any]] = []
-            for code in normal_codes[:3]:
+            for code in normal_codes:
                 if code == "course_recommend":
                     r = self._handle_recommend(db, state, resolved)
                     segments.append(r["reply"])
@@ -698,6 +902,25 @@ class ChatService:
                         result["handoff"] = r["handoff"]
 
             result["reply"] = "\n\n".join([s for s in segments if s])
+            if secondary_codes:
+                labels = [item["label"] for item in result["pending_intents"]]
+                result["reply"] += (
+                    "\n\n我先处理了主要问题。您还想继续了解“"
+                    + "、".join(labels)
+                    + "”吗？请回复具体问题，我会接着处理。"
+                )
+                result["clarify"] = True
+            profile_active = state.setdefault("context", {}).get("profile_capture_active")
+            if (
+                not result.get("handoff")
+                and not result.get("clarify")
+                and (primary == "course_recommend" or PROFILE_TRIGGER_RE.search(message))
+            ):
+                state["context"]["profile_capture_active"] = True
+                followup = self._next_profile_question(state)
+                if followup:
+                    result["reply"] += "\n\n" + followup
+                    result["clarify"] = True
             result["citations"] = all_citations
             result["recommendations"] = all_recs
             state["context"]["last_intent"] = primary
@@ -743,6 +966,8 @@ class ChatService:
         )
         return {
             "session_id": state["session_id"],
+            "source_channel": state.get("source_channel", "web"),
+            "channel": state.get("last_channel", "web"),
             "reply": reply,
             "intents": classification.get("intents", []),
             "intent_codes": classification.get("intent_codes", []),
@@ -760,6 +985,7 @@ class ChatService:
             "handoff": result.get("handoff"),
             "lead_id": state.get("lead_id"),
             "clarify": bool(result.get("clarify")),
+            "pending_intents": result.get("pending_intents") or [],
             "mode": mode,
             "service_status": {
                 "llm_available": llm_available,

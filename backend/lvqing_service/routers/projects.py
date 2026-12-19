@@ -74,7 +74,11 @@ def list_projects(
 
 @router.get("/projects/{project_id}")
 def get_project(project_id: int, request: Request, db: Session = Depends(get_db)):
-    row = db.get(CourseProject, project_id)
+    row = (
+        db.query(CourseProject)
+        .filter(CourseProject.id == project_id, CourseProject.status == 1)
+        .first()
+    )
     if row is None:
         raise AppError("项目不存在", code=4041, http_status=404)
     return ok(_project_public(row))

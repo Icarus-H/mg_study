@@ -123,6 +123,18 @@ class ChatSession(Base):
     close_time = Column(DateTime, nullable=True)
 
 
+class LvqingChatSessionChannel(Base):
+    __tablename__ = "lvqing_chat_session_channel"
+    __table_args__ = MYSQL_TABLE_ARGS
+
+    id = Column(BigIntPK, primary_key=True, autoincrement=True)
+    session_id = Column(String(64), nullable=False, unique=True)
+    source_channel = Column(String(32), nullable=False)
+    last_channel = Column(String(32), nullable=False)
+    create_time = Column(DateTime, nullable=False, server_default=func.now())
+    update_time = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+
 class ChatMessage(Base):
     __tablename__ = "chat_message"
     __table_args__ = MYSQL_TABLE_ARGS
@@ -161,6 +173,7 @@ __all__ = [
     "EventLecture",
     "EventRegistration",
     "ChatSession",
+    "LvqingChatSessionChannel",
     "ChatMessage",
     "LlmModelConfig",
     "datetime",

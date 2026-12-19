@@ -1,6 +1,18 @@
 """转人工工单与线索沉淀测试。"""
 from __future__ import annotations
 
+from datetime import datetime
+
+from backend.lvqing_service.utils import SHANGHAI_TZ
+
+
+def test_handoff_online_hours_and_next_opening(app):
+    handoff = app.state.handoff
+    monday_morning = datetime(2026, 12, 21, 10, 0, tzinfo=SHANGHAI_TZ)
+    friday_evening = datetime(2026, 12, 25, 19, 0, tzinfo=SHANGHAI_TZ)
+    assert handoff.is_online(monday_morning) is True
+    assert handoff.is_online(friday_evening) is False
+    assert handoff.next_online_time(friday_evening) == "12月28日（周一）09:00"
 
 def test_handoff_status_ticket_contact_ack(client):
     r = client.get("/api/lvqing/handoff/status")

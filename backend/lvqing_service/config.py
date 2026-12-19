@@ -1,6 +1,7 @@
 """服务配置：全部从环境变量 / 根目录 .env 读取，不在代码里硬编码密钥。"""
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,6 +10,56 @@ from typing import Dict, Optional
 # backend/lvqing_service/config.py -> repo root = parents[2]
 SERVICE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SERVICE_DIR.parents[1]
+DEFAULT_DIFY_BASE_URL = "http://192.168.2.137/v1"
+
+
+@dataclass(frozen=True)
+class DifySettings:
+    api_key: str
+    base_url: str
+    timeout_seconds: float
+
+
+def get_dify_settings(api_key_name: str = "DIFY_APP_API_KEY") -> DifySettings:
+    """Load Dify credentials from environment, service .env, or repository .env."""
+    service_values = _read_env_values(SERVICE_DIR / ".env")
+    root_values = _read_env_values(REPO_ROOT / ".env")
+
+    def setting(name: str, default: str = "") -> str:
+        return (
+            os.getenv(name)
+            or service_values.get(name)
+            or root_values.get(name)
+            or default
+        ).strip()
+
+    api_key = setting(api_key_name)
+    base_url = setting("DIFY_API_BASE_URL", DEFAULT_DIFY_BASE_URL).rstrip("/")
+    try:
+        timeout = float(setting("DIFY_API_TIMEOUT_SECONDS", "60"))
+    except ValueError as exc:
+        raise ValueError("DIFY_API_TIMEOUT_SECONDS must be a number") from exc
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("DIFY_API_TIMEOUT_SECONDS must be positive")
+    if not api_key or not base_url:
+        raise ValueError("Dify API settings are incomplete")
+    return DifySettings(api_key=api_key, base_url=base_url, timeout_seconds=timeout)
+
+
+def _read_env_values(path: Path) -> Dict[str, str]:
+    values: Dict[str, str] = {}
+    if not path.is_file():
+        return values
+    try:
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            values[key.strip()] = value.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return values
 
 
 def _load_env_file(path: Path) -> None:
@@ -90,7 +141,10 @@ class Settings:
 
     # 知识库
     knowledge_min_score: float = 0.12
-    knowledge_default_effective_date: str = "2026-12-15"
+    knowledge_default_effective_date: str = "未核验"
+    embedding_provider: str = "hash"
+    embedding_model_name: str = "BAAI/bge-small-zh-v1.5"
+    embedding_cache_dir: Path = field(default_factory=lambda: SERVICE_DIR / "data" / "models")
     auto_ingest: bool = True
     auto_seed: bool = True
 
@@ -118,7 +172,12 @@ class Settings:
 
     @classmethod
     def from_env(cls, env_file: Optional[Path] = None) -> "Settings":
-        _load_env_file(env_file or (REPO_ROOT / ".env"))
+        if env_file is not None:
+            _load_env_file(env_file)
+        else:
+            # 先读服务私有配置，再读仓库公共配置；已存在的系统环境变量优先。
+            _load_env_file(SERVICE_DIR / ".env")
+            _load_env_file(REPO_ROOT / ".env")
         s = cls()
         s.mock_base_services = _env_bool("MOCK_BASE_SERVICES", True)
         s.db_fallback_to_sqlite = _env_bool("LVQING_DB_FALLBACK", True)
@@ -133,7 +192,14 @@ class Settings:
         s.llm_rate_limit_per_minute = _env_int("LLM_RATE_LIMIT_PER_MINUTE", 60)
         s.human_online_hours = os.getenv("HUMAN_ONLINE_HOURS", "工作日 9:00-18:00")
         s.knowledge_default_effective_date = os.getenv(
-            "KNOWLEDGE_EFFECTIVE_DATE", "2026-12-15"
+            "KNOWLEDGE_EFFECTIVE_DATE", "未核验"
+        )
+        s.embedding_provider = os.getenv("EMBEDDING_PROVIDER", "hash").strip().lower()
+        s.embedding_model_name = os.getenv(
+            "EMBEDDING_MODEL_NAME", "BAAI/bge-small-zh-v1.5"
+        ).strip()
+        s.embedding_cache_dir = Path(
+            os.getenv("EMBEDDING_CACHE_DIR", str(s.data_dir / "models"))
         )
         s.auto_ingest = _env_bool("LVQING_AUTO_INGEST", True)
         s.auto_seed = _env_bool("LVQING_AUTO_SEED", True)

@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .config import Settings
+from .config import Settings, get_dify_settings
 from .db import Database
 from .deps import ok
 from .errors import AppError
@@ -35,6 +35,7 @@ from .models import KnowledgeBase
 from .routers import ALL_ROUTERS
 from .services.chat_service import ChatService
 from .services.config_seed import seed_intent_configs
+from .services.customer_service_dify import CustomerServiceDify
 from .services.event_service import EventService
 from .services.external import ExternalClients
 from .services.handoff_service import HandoffService
@@ -62,10 +63,27 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     monitor = Monitor(settings)
     llm = LlmService(settings, monitor=monitor)
     knowledge = KnowledgeService(settings, llm_service=llm)
+    customer_dify = None
+    try:
+        customer_dify = CustomerServiceDify(
+            get_dify_settings("DIFY_M2_CHATFLOW_API_KEY")
+        )
+    except ValueError:
+        logger.warning(
+            "DIFY_M2_CHATFLOW_API_KEY is not configured; customer knowledge questions use local RAG"
+        )
     external = ExternalClients(settings)
     event = EventService(settings, external)
     handoff = HandoffService(settings, external)
-    chat = ChatService(settings, llm, knowledge, event, handoff, external)
+    chat = ChatService(
+        settings,
+        llm,
+        knowledge,
+        event,
+        handoff,
+        external,
+        customer_dify=customer_dify,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -100,7 +118,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app = FastAPI(
         title="教育机构 AI 客服服务（lvqing）",
         version=settings.service_version,
-        description="M0-06/M0-10/M2-01/03/04/05/06/09/10/11/14",
+        description="M0-06/M0-10/M2-01/03/04/05/06/09/10/11/13/14",
         lifespan=lifespan,
     )
     app.state.settings = settings
@@ -108,6 +126,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.monitor = monitor
     app.state.llm = llm
     app.state.knowledge = knowledge
+    app.state.customer_dify = customer_dify
     app.state.external = external
     app.state.event = event
     app.state.handoff = handoff

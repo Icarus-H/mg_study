@@ -1,51 +1,55 @@
 """模型接入与场景配置路由（M0-06）。"""
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
+from ..config import get_dify_settings
 from ..deps import get_db, ok
 from ..errors import AppError
 from ..schemas import LlmInvokeRequest, LlmModelUpdateRequest, SceneUpdateRequest
-from ..services.llm_service import SCENES
+from ..services.dify_service import DifyChatflowService, ModelCallError
 
 router = APIRouter(prefix="/api/lvqing/llm", tags=["模型接入"])
 
-SCENE_ALIASES = {
-    "customer_service": "chat",
-    "customer_agent": "chat",
-    "knowledge": "faq",
-    "knowledge_qa": "faq",
-    "recommendation": "recommend",
-    "recommend": "recommend",
-    "summary": "summary",
-    "handoff": "handoff",
-    "intent": "intent",
-    "faq": "faq",
-    "chat": "chat",
-}
 
-
-def _normalize_scene(scene: str) -> str:
-    value = (scene or "chat").strip().lower()
-    if value in SCENE_ALIASES:
-        return SCENE_ALIASES[value]
-    return value if value in SCENES else "chat"
+def get_dify_service() -> DifyChatflowService:
+    try:
+        return DifyChatflowService(get_dify_settings())
+    except ValueError as exc:
+        raise AppError("Dify 应用配置未就绪", code=5000, http_status=503) from exc
 
 
 @router.post("/invoke")
-def llm_invoke(req: LlmInvokeRequest, request: Request, db: Session = Depends(get_db)):
-    llm = request.app.state.llm
-    messages = list(req.messages or [])
-    if req.prompt:
-        messages.append({"role": "user", "content": req.prompt})
-    if not messages:
-        raise AppError("prompt 或 messages 至少提供一个", code=4001)
-    scene = _normalize_scene(req.scene)
-    res = llm.invoke(db, scene, messages, allow_fallback=req.allow_fallback)
-    data = dict(res)
-    data["reply"] = res.get("content", "")
-    data["scene"] = scene
+async def llm_invoke(
+    req: LlmInvokeRequest,
+    request: Request,
+    service: DifyChatflowService = Depends(get_dify_service),
+):
+    started_at = time.perf_counter()
+    success = False
+    timed_out = False
+    try:
+        data = await service.invoke(req)
+        success = True
+    except ModelCallError as exc:
+        timed_out = exc.http_status == 504
+        code = 4001 if exc.http_status == 400 else 5000
+        raise AppError(str(exc), code=code, http_status=exc.http_status) from exc
+    finally:
+        request.app.state.monitor.record_llm_event(
+            {
+                "type": "call",
+                "scene": req.scene,
+                "model": "dify_chatflow",
+                "success": success,
+                "timeout": timed_out,
+                "latency_ms": round((time.perf_counter() - started_at) * 1000, 2),
+            }
+        )
+    data["scene"] = req.scene
     return ok(data)
 
 

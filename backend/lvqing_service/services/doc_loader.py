@@ -21,7 +21,6 @@ class DocSpec:
 
 DOC_SPECS: List[DocSpec] = [
     DocSpec("docs/公司信息/企业信息.docx", "company_info", "企业信息"),
-    DocSpec("docs/公司信息/公司新人指南.docx", "company_info", "公司新人指南"),
     DocSpec("docs/公司信息/问答对文本版.txt", "faq", "常见问答对", kind="faq"),
     DocSpec("docs/公司业务/新加坡国际本硕升学计划.docx", "business", "新加坡国际本硕升学计划"),
     DocSpec("docs/公司业务/中德精英人才共建计划.docx", "business", "中德精英人才共建计划"),

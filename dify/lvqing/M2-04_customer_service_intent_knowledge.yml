@@ -1,0 +1,1189 @@
+app:
+  description: 吕庆客服Agent：识别FAQ、公司业务政策、日常闲聊和业务办理等意图；知识问题基于公开知识库回答，闲聊走独立回复，实际业务写操作由Python接口执行。
+  icon: face_with_monocle
+  icon_background: '#FFE4E8'
+  icon_type: emoji
+  mode: advanced-chat
+  name: M2-客服Agent-意图识别与知识问答
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/tongyi:0.3.0@11eafc70751bcf8d8d3e58aecd92c73360fe719ef3cddb764f8285858c0a14fd
+    version: null
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/deepseek:0.0.20@850efe73fb62bbe7ab2229116086596596297a77174fb86f73e1363b99a24116
+    version: null
+kind: app
+site:
+  chat_color_theme: null
+  chat_color_theme_inverted: false
+  copyright: null
+  custom_disclaimer: ''
+  default_language: zh-Hans
+  description: 吕庆客服Agent：识别FAQ、公司业务政策、日常闲聊和业务办理等意图；知识问题基于公开知识库回答，闲聊走独立回复，实际业务写操作由Python接口执行。
+  icon: face_with_monocle
+  icon_background: '#FFE4E8'
+  icon_type: emoji
+  input_placeholder: null
+  privacy_policy: null
+  show_workflow_steps: true
+  title: M2-客服Agent-意图识别与知识问答
+  use_icon_as_answer_icon: false
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      allowed_file_extensions:
+      - .JPG
+      - .JPEG
+      - .PNG
+      - .GIF
+      - .WEBP
+      - .SVG
+      allowed_file_types:
+      - image
+      allowed_file_upload_methods:
+      - local_file
+      - remote_url
+      enabled: false
+      fileUploadConfig:
+        attachment_image_file_size_limit: 2
+        audio_file_size_limit: 50
+        batch_count_limit: 5
+        file_size_limit: 15
+        file_upload_limit: 20
+        image_file_batch_limit: 10
+        image_file_size_limit: 10
+        knowledge_file_size_limit: 15
+        single_chunk_attachment_limit: 10
+        skill_file_size_limit: 50
+        video_file_size_limit: 100
+        workflow_file_upload_limit: 10
+      image:
+        enabled: false
+        number_limits: 3
+        transfer_methods:
+        - local_file
+        - remote_url
+      number_limits: 3
+    opening_statement: ''
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: llm
+      id: 1711528708197-source-1797584961921-target
+      selected: false
+      source: '1711528708197'
+      sourceHandle: source
+      target: '1797584961921'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: knowledge-retrieval
+        targetType: llm
+      id: 1711528768556-1711528802931
+      selected: false
+      source: '1711528768556'
+      sourceHandle: source
+      target: '1711528802931'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: knowledge-retrieval
+        targetType: llm
+      id: 1711528770201-1711528815414
+      selected: false
+      source: '1711528770201'
+      sourceHandle: source
+      target: '1711528815414'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1711528802931-1711528833796
+      selected: false
+      source: '1711528802931'
+      sourceHandle: source
+      target: '1711528833796'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: llm
+      id: 1711528802931-fail-branch-1797582241905-target
+      selected: false
+      source: '1711528802931'
+      sourceHandle: fail-branch
+      target: '1797582241905'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1711528815414-1711528835179
+      selected: false
+      source: '1711528815414'
+      sourceHandle: source
+      target: '1711528835179'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: llm
+      id: 1711528815414-fail-branch-1797582701113-target
+      selected: false
+      source: '1711528815414'
+      sourceHandle: fail-branch
+      target: '1797582701113'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1797582241905--1797582550096-target
+      selected: false
+      source: '1797582241905'
+      sourceHandle: source
+      target: '1797582550096'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1797582241905-fail-branch-1797582429559-target
+      selected: false
+      source: '1797582241905'
+      sourceHandle: fail-branch
+      target: '1797582429559'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1797582701113--1797582791950-target
+      selected: false
+      source: '1797582701113'
+      sourceHandle: source
+      target: '1797582791950'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1797582701113-fail-branch-1797582757395-target
+      selected: false
+      source: '1797582701113'
+      sourceHandle: fail-branch
+      target: '1797582757395'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: llm
+      id: 1797584961921-fail-branch-1797585076148-target
+      selected: false
+      source: '1797584961921'
+      sourceHandle: fail-branch
+      target: '1797585076148'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: variable-aggregator
+      id: 1797584961921-source-1797586590207-target
+      source: '1797584961921'
+      sourceHandle: source
+      target: '1797586590207'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1797585076148-fail-branch-1797586966009-target
+      source: '1797585076148'
+      sourceHandle: fail-branch
+      target: '1797586966009'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: variable-aggregator
+      id: 1797585076148-source-1797586590207-target
+      source: '1797585076148'
+      sourceHandle: source
+      target: '1797586590207'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: knowledge-retrieval
+      id: 1797585758356-70797eb0-d074-4ba2-8bf0-eb3ee16820c4-1711528770201-target
+      source: '1797585758356'
+      sourceHandle: 70797eb0-d074-4ba2-8bf0-eb3ee16820c4
+      target: '1711528770201'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: answer
+      id: 1797585758356-false-1711528775142-target
+      source: '1797585758356'
+      sourceHandle: 'false'
+      target: '1711528775142'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: knowledge-retrieval
+      id: 1797585758356-true-1711528768556-target
+      selected: false
+      source: '1797585758356'
+      sourceHandle: 'true'
+      target: '1711528768556'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: variable-aggregator
+        targetType: template-transform
+      id: 1797586590207-source-1798010000003-target
+      source: '1797586590207'
+      sourceHandle: source
+      target: '1798010000003'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: template-transform
+        targetType: if-else
+      id: 1798010000003-source-1797585758356-target
+      source: '1798010000003'
+      sourceHandle: source
+      target: '1797585758356'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1797585758356-lvqing-casual-chat-case-1798010000001-target
+      selected: false
+      source: '1797585758356'
+      sourceHandle: lvqing-casual-chat-case
+      target: '1798010000001'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1798010000001-1798010000002
+      selected: false
+      source: '1798010000001'
+      sourceHandle: source
+      target: '1798010000002'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1798010000001-fail-branch-1798010000002-target
+      selected: false
+      source: '1798010000001'
+      sourceHandle: fail-branch
+      target: '1798010000002'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: ''
+        selected: false
+        title: 开始
+        type: start
+        variables: []
+      height: 71
+      id: '1711528708197'
+      position:
+        x: 0
+        y: 516.3333333333334
+      positionAbsolute:
+        x: 0
+        y: 516.3333333333334
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        dataset_ids:
+        - fjJIV/Zwo1YNCJsKpQOJS0uepDFAGZWrC807VTBhAGiQjs9dFAe5t3mMdP7hXRiH
+        - slo525CavaV/YVRRby7X1daCF0PGv7BmTUQvUR3Ct1CUur4VaNrSMBJXSmcJuCcl
+        - VsuFjgEukkjH83ccO5nyA9LVooSN5Dk1MEi+i+bmo19t9Po3YLrX8soHYKpZ8Wht
+        desc: 公司业务与政策回答使用，导入后核对公开资料来源
+        multiple_retrieval_config:
+          reranking_enable: true
+          reranking_mode: reranking_model
+          reranking_model:
+            model: gte-rerank-v2
+            provider: langgenius/tongyi/tongyi
+          top_k: 4
+        query_attachment_selector: []
+        query_variable_selector:
+        - '1711528708197'
+        - sys.query
+        retrieval_mode: multiple
+        selected: false
+        single_retrieval_config:
+          model:
+            completion_params: {}
+            mode: chat
+            name: gpt-3.5-turbo
+            provider: openai
+        title: 知识检索
+        type: knowledge-retrieval
+      dragging: false
+      height: 116
+      id: '1711528768556'
+      position:
+        x: 1607.365440327094
+        y: 31.6961039181896
+      positionAbsolute:
+        x: 1607.365440327094
+        y: 31.6961039181896
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        dataset_ids:
+        - fjJIV/Zwo1YNCJsKpQOJS0uepDFAGZWrC807VTBhAGiQjs9dFAe5t3mMdP7hXRiH
+        - aEhnRC+dbeLJv38DySAYQsRWFam6pRi46VnoCZbCpzAv2azJwBtMeVuI9RqZjSgL
+        - 0Z1xXIsQ/jzgE1o8d7rG2MKBOw/2MhDO1mcZepgrs3j5dnWP4TG3oKLs3e2hWW38
+        desc: 客服常见问题回答使用，导入后核对公开 FAQ 来源
+        multiple_retrieval_config:
+          reranking_enable: true
+          reranking_mode: reranking_model
+          reranking_model:
+            model: gte-rerank-v2
+            provider: langgenius/tongyi/tongyi
+          top_k: 4
+        query_attachment_selector: []
+        query_variable_selector:
+        - '1711528708197'
+        - sys.query
+        retrieval_mode: multiple
+        selected: false
+        single_retrieval_config:
+          model:
+            completion_params: {}
+            mode: chat
+            name: gpt-3.5-turbo
+            provider: openai
+        title: 知识检索
+        type: knowledge-retrieval
+      dragging: false
+      height: 116
+      id: '1711528770201'
+      position:
+        x: 1651.20606076066
+        y: 262.1326120571493
+      positionAbsolute:
+        x: 1651.20606076066
+        y: 262.1326120571493
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: 我目前没有在知识库中找到足够可靠的信息来回答这个问题，也不能直接替您办理报名、投诉、退款或转接人工。请通过客服人工入口联系工作人员；如果您咨询公司业务、留学项目或政策，请告诉我具体国家或项目名称，我会继续帮您查询。
+        desc: ''
+        selected: false
+        title: 直接回复
+        type: answer
+        variables: []
+      height: 194
+      id: '1711528775142'
+      position:
+        x: 1661.1055556972715
+        y: 505.3874460530883
+      positionAbsolute:
+        x: 1661.1055556972715
+        y: 505.3874460530883
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: true
+          variable_selector:
+          - '1711528768556'
+          - result
+        desc: ''
+        error_strategy: fail-branch
+        memory:
+          role_prefix:
+            assistant: ''
+            user: ''
+          window:
+            enabled: false
+            size: 50
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4.1-flash
+          provider: langgenius/tongyi/tongyi
+        model_selector: null
+        prompt_template:
+        - id: b3deafc9-9959-4686-a610-162dfbde0b94
+          role: system
+          text: '使用以下上下文作为你所学习的知识，放在<context></context> XML标签内。
+
+            <context>
+
+            {{#context#}}
+
+            </context>
+
+            当回答用户时：
+
+            如果你不知道，就说你不知道。如果你不确定时不知道，寻求澄清。
+
+            避免提及你从上下文中获取的信息。
+
+            并根据用户问题的语言进行回答。
+
+
+            客服回答规则：只根据知识库上下文回答公司、项目和留学政策问题；上下文没有明确依据时，说明当前资料无法确认，并建议用户补充问题或联系人工。不得编造费用、申请条件、截止日期、签证结果或录取承诺。涉及投诉、退款、个人信息、安全问题或用户要求人工时，不要自行处理，提示转人工。尽量用简洁中文回答；资料明确时可注明对应知识来源。'
+        selected: false
+        title: LLM
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      dragging: false
+      height: 122
+      id: '1711528802931'
+      position:
+        x: 2112
+        y: 45.66666666666672
+      positionAbsolute:
+        x: 2112
+        y: 45.66666666666672
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: true
+          variable_selector:
+          - '1711528770201'
+          - result
+        desc: ''
+        error_strategy: fail-branch
+        memory:
+          role_prefix:
+            assistant: ''
+            user: ''
+          window:
+            enabled: false
+            size: 50
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4.1-flash
+          provider: langgenius/tongyi/tongyi
+        model_selector: null
+        prompt_template:
+        - id: a0b7c207-2d8b-4eb5-af6c-8b692ba0f41c
+          role: system
+          text: '使用以下上下文作为你所学习的知识，放在<context></context> XML标签内。
+
+            <context>
+
+            {{#context#}}
+
+            </context>
+
+            当回答用户时：
+
+            如果你不知道，就说你不知道。如果你不确定时不知道，寻求澄清。
+
+            避免提及你从上下文中获取的信息。
+
+            并根据用户问题的语言进行回答。
+
+
+            客服 FAQ 回答规则：仅根据上方客服 FAQ 知识库的内容回答常见问题；客服工作时间按“工作日 9:00-18:00”答复，节假日安排以当期通知为准。不得猜测费用、申请结果、办理时效或特殊例外。
+
+            活动选择规则：用户询问有哪些活动、活动报名、想报名但尚未选活动时，先列出下方活动选项，再问用户想了解或选择哪一项。若知识库上下文包含某个已选活动的详细流程，则继续按上下文回答。活动日期原文没有年份，必须提醒用户向客服确认当期场次，不得声称已经报名或占位。
+
+            活动选项（来自《十项留学活动报名流程》）：
+            1. 新加坡定向培养本科项目线上宣讲会：12月22日，线上，19:30-21:00。
+            2. 新加坡本硕连读升学规划线下沙龙：12月24日，广州越秀区，14:00-16:30。
+            3. 德国双元制职业教育项目说明会：12月26日，线上，20:00-21:40。
+            4. 德国双元制德语B1集训体验营：1月3日，广州线下，周期6周。
+            5. 新加坡一带一路工学交替项目答疑专场：12月23日，线上，19:00-20:30。
+            6. 欧美英加澳多国留学申请规划讲座：12月27日，广州珠江新城，15:00-17:00。
+            7. 国际研学（海外名校参访）选拔说明会：1月5日，线上，14:00-16:00。
+            8. 新加坡大专就业班招生解读分享会：12月28日，线上回放，提问表单截止1月10日。
+            9. 海外学历提升政策解读公益直播：12月30日，线上，20:00-21:30。
+            10. 德新留学签证与材料准备实操工作坊：1月8日，广州越秀区线下，9:30-12:00。
+
+            每次只需请用户选择活动名称或序号，并说明想了解报名条件、流程、材料、费用或截止时间中的哪一项。用户只问活动列表时不索取联系方式；用户明确选择并要求实际报名时，提示通过报名入口完成确认，不要在本 FAQ 节点声称已写入报名记录。'
+        selected: false
+        title: 'LLM '
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      dragging: false
+      height: 122
+      id: '1711528815414'
+      position:
+        x: 2112
+        y: 431.66666666666674
+      positionAbsolute:
+        x: 2112
+        y: 431.66666666666674
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: '{{#1711528802931.text#}}'
+        desc: ''
+        selected: false
+        title: 直接回复
+        type: answer
+        variables:
+        - value_selector:
+          - '1711528802931'
+          - text
+          variable: text
+      dragging: false
+      height: 101
+      id: '1711528833796'
+      position:
+        x: 2474
+        y: 0
+      positionAbsolute:
+        x: 2474
+        y: 0
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: '{{#1711528815414.text#}}'
+        desc: ''
+        selected: false
+        title: 直接回复
+        type: answer
+        variables:
+        - value_selector:
+          - '1711528815414'
+          - text
+          variable: text
+      dragging: false
+      height: 101
+      id: '1711528835179'
+      position:
+        x: 2474
+        y: 390.00000000000006
+      positionAbsolute:
+        x: 2474
+        y: 390.00000000000006
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: true
+          variable_selector:
+          - '1711528768556'
+          - result
+        error_strategy: fail-branch
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4-flash
+          provider: langgenius/deepseek/deepseek
+        prompt_template:
+        - id: 45faea18-7e05-491b-9350-9be1554021d0
+          role: system
+          text: '你是留学服务机构客服。请严格依据知识库上下文回答；资料没有明确依据时，说明暂时无法确认并建议联系顾问。不得编造费用、申请条件、截止日期、签证结果或录取承诺。涉及投诉、退款、个人信息、安全问题或用户要求人工时，提示联系人工客服。用简洁中文回答。
+
+
+            知识库上下文：{{#context#}}'
+        - id: 35914f5f-d7ca-412b-9fa4-f1229f838e99
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        title: LLM 3
+        type: llm
+        vision:
+          enabled: false
+      height: 122
+      id: '1797582241905'
+      position:
+        x: 2474
+        y: 182
+      positionAbsolute:
+        x: 2474
+        y: 182
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: 抱歉，客服模型暂时无法生成可靠答复。请稍后重试，或通过人工客服入口联系顾问。
+        selected: false
+        title: 直接回复 4
+        type: answer
+        variables: []
+      height: 130
+      id: '1797582429559'
+      position:
+        x: 2836
+        y: 276.5
+      positionAbsolute:
+        x: 2836
+        y: 276.5
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: '{{{#1797582241905.text#}}'
+        selected: false
+        title: 直接回复 5
+        type: answer
+        variables: []
+      height: 101
+      id: '1797582550096'
+      position:
+        x: 2836
+        y: 94.49999999999997
+      positionAbsolute:
+        x: 2836
+        y: 94.49999999999997
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: true
+          variable_selector:
+          - '1711528770201'
+          - result
+        error_strategy: fail-branch
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4-flash
+          provider: langgenius/deepseek/deepseek
+        prompt_template:
+        - id: 55c72800-76a9-4d1b-a771-bdc71a1481c3
+          role: system
+          text: '你是留学服务机构客服。请严格依据FAQ知识库上下文回答常见问题。客服人工服务时间为工作日 9:00-18:00；节假日安排以当期通知为准。资料没有明确依据时，说明暂时无法确认并建议联系人工客服。不得编造费用、申请条件、截止日期、签证结果或录取承诺。
+
+            用户询问有哪些活动、活动报名、想报名但尚未选活动时，先列出下方活动选项，再问用户想了解或选择哪一项；不要直接把咨询活动等同于已提交报名。若知识库上下文包含用户指定活动的详细流程，继续按上下文回答。以下日期原文没有年份，提醒用户向客服确认当期场次，不得声称已经报名或占位。
+
+            活动选项（来自《十项留学活动报名流程》）：
+            1. 新加坡定向培养本科项目线上宣讲会：12月22日，线上，19:30-21:00。
+            2. 新加坡本硕连读升学规划线下沙龙：12月24日，广州越秀区，14:00-16:30。
+            3. 德国双元制职业教育项目说明会：12月26日，线上，20:00-21:40。
+            4. 德国双元制德语B1集训体验营：1月3日，广州线下，周期6周。
+            5. 新加坡一带一路工学交替项目答疑专场：12月23日，线上，19:00-20:30。
+            6. 欧美英加澳多国留学申请规划讲座：12月27日，广州珠江新城，15:00-17:00。
+            7. 国际研学（海外名校参访）选拔说明会：1月5日，线上，14:00-16:00。
+            8. 新加坡大专就业班招生解读分享会：12月28日，线上回放，提问表单截止1月10日。
+            9. 海外学历提升政策解读公益直播：12月30日，线上，20:00-21:30。
+            10. 德新留学签证与材料准备实操工作坊：1月8日，广州越秀区线下，9:30-12:00。
+
+            用户只问活动列表时不索取联系方式；用户明确选择并要求实际报名时，提示通过报名入口完成确认，不要声称已写入报名记录。投诉、退款、个人信息、安全问题或用户要求人工时，提示联系人工客服。用简洁中文回答。
+
+
+            FAQ知识库上下文：{{#context#}}'
+        - id: d535911d-8d83-4111-b4ba-76dfe49c54ab
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        title: LLM 4
+        type: llm
+        vision:
+          enabled: false
+      height: 122
+      id: '1797582701113'
+      position:
+        x: 2474
+        y: 576
+      positionAbsolute:
+        x: 2474
+        y: 576
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: 抱歉，客服模型暂时无法生成可靠答复。请稍后重试，或通过人工客服入口联系顾问。
+        selected: false
+        title: 直接回复 6
+        type: answer
+        variables: []
+      height: 130
+      id: '1797582757395'
+      position:
+        x: 2836
+        y: 670.5
+      positionAbsolute:
+        x: 2836
+        y: 670.5
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: '{{{#1797582701113.text#}}'
+        selected: false
+        title: 直接回复 7
+        type: answer
+        variables: []
+      height: 101
+      id: '1797582791950'
+      position:
+        x: 2836
+        y: 488.5
+      positionAbsolute:
+        x: 2836
+        y: 488.5
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        reasoning_format: separated
+        desc: 识别客服意图：FAQ、公司业务政策、日常闲聊或业务办理/暂不支持。
+        error_strategy: fail-branch
+        model:
+          completion_params:
+            temperature: 0
+          mode: chat
+          name: deepseek-v4.1-flash
+          provider: langgenius/tongyi/tongyi
+        model_selector: null
+        prompt_template:
+        - id: 0a6ea2b6-7d74-4f1f-9d2e-6d7e06854362
+          role: system
+          text: '你是客服意图分类器，只负责分类，不回答用户问题。严格按以下规则判断，只输出下面四个标签之一，不能输出解释、标点或其他文字。
+
+
+            优先归类为第3类「业务办理、投诉/人工或其他暂不支持」：用户明确要求立即替自己提交或完成具体操作，例如“帮我提交这项活动的报名”“帮我申请/办理”“帮我提交或上传个人材料”“查询我的申请进度”“我要投诉/退款”“转人工/联系工作人员”。用户询问有哪些活动、活动报名流程、活动条件/材料/费用，或表示想报名但尚未选活动，属于公开 FAQ，归第1类；先给活动选项并引导用户选择，不要把咨询或表达意向当成已提交报名。危机、索取隐私或内部资料、彩票预测等超范围任务也归第3类。普通寒暄和轻松生活建议不属于此类。公司或留学公开信息问题即使知识库可能没有答案，仍归第2类，由回答节点说明暂时无法确认。
+
+
+            第2类「公司信息、留学业务与政策知识问答」：用户只是在了解公开信息，没有要求代办自己的事务；例如公司介绍、留学服务/项目、国家政策、申请条件、材料清单、费用和准备时间。
+
+
+            第1类「客服常见问题」：常见客服问答，例如客服工作时间、联系方式、付款和售后常见流程、活动列表与活动报名咨询。
+
+
+            第4类「日常闲聊」：问候、感谢、天气、兴趣、日常生活建议和轻松聊天等非业务问题。例如“你好呀，今天怎么样？”和“天气好，想找点轻松的事情做”。若同一句还包含实质咨询或办理请求，忽略寒暄，按实际请求分类。
+
+
+            多意图时，明确的本人实际提交/办理或人工请求优先归第3类；询问活动选择与报名说明属于第1类；否则按用户最先提出的实质问题分类。只使用公开信息，不使用员工内部制度或个人信息。
+
+
+            可输出标签（必须严格选择一个）：客服常见问题；公司信息、留学业务与政策知识问答；业务办理、投诉/人工或其他暂不支持；日常闲聊。只问候、感谢或轻松聊天时必须输出“日常闲聊”。'
+        - id: 0c51c862-8245-477a-a823-45dc2720f597
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        title: 意图分类主模型
+        type: llm
+        vision:
+          enabled: false
+      height: 358
+      id: '1797584961921'
+      position:
+        x: 342
+        y: 372.83333333333337
+      positionAbsolute:
+        x: 342
+        y: 372.83333333333337
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        reasoning_format: separated
+        desc: 识别客服意图：FAQ、公司业务政策、日常闲聊或业务办理/暂不支持。
+        error_strategy: fail-branch
+        model:
+          completion_params:
+            temperature: 0
+          mode: chat
+          name: deepseek-v4-flash
+          provider: langgenius/deepseek/deepseek
+        prompt_template:
+        - id: 4f908946-eba2-460f-ba9e-b4f742981179
+          role: system
+          text: '你是客服意图分类器，只负责分类，不回答用户问题。严格按以下规则判断，只输出下面四个标签之一，不能输出解释、标点或其他文字。
+
+
+            优先归类为第3类「业务办理、投诉/人工或其他暂不支持」：用户明确要求立即替自己提交或完成具体操作，例如“帮我提交这项活动的报名”“帮我申请/办理”“帮我提交或上传个人材料”“查询我的申请进度”“我要投诉/退款”“转人工/联系工作人员”。用户询问有哪些活动、活动报名流程、活动条件/材料/费用，或表示想报名但尚未选活动，属于公开 FAQ，归第1类；先给活动选项并引导用户选择，不要把咨询或表达意向当成已提交报名。危机、索取隐私或内部资料、彩票预测等超范围任务也归第3类。普通寒暄和轻松生活建议不属于此类。公司或留学公开信息问题即使知识库可能没有答案，仍归第2类，由回答节点说明暂时无法确认。
+
+
+            第2类「公司信息、留学业务与政策知识问答」：用户只是在了解公开信息，没有要求代办自己的事务；例如公司介绍、留学服务/项目、国家政策、申请条件、材料清单、费用和准备时间。
+
+
+            第1类「客服常见问题」：常见客服问答，例如客服工作时间、联系方式、付款和售后常见流程、活动列表与活动报名咨询。
+
+
+            第4类「日常闲聊」：问候、感谢、天气、兴趣、日常生活建议和轻松聊天等非业务问题。例如“你好呀，今天怎么样？”和“天气好，想找点轻松的事情做”。若同一句还包含实质咨询或办理请求，忽略寒暄，按实际请求分类。
+
+
+            多意图时，明确的本人实际提交/办理或人工请求优先归第3类；询问活动选择与报名说明属于第1类；否则按用户最先提出的实质问题分类。只使用公开信息，不使用员工内部制度或个人信息。
+
+
+            可输出标签（必须严格选择一个）：客服常见问题；公司信息、留学业务与政策知识问答；业务办理、投诉/人工或其他暂不支持；日常闲聊。只问候、感谢或轻松聊天时必须输出“日常闲聊”。'
+        - id: d034c326-01b6-4b43-94f3-db791d97abeb
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        title: 意图分类备用模型
+        type: llm
+        vision:
+          enabled: false
+      height: 182
+      id: '1797585076148'
+      position:
+        x: 632.0034630907561
+        y: 495.9334929890612
+      positionAbsolute:
+        x: 632.0034630907561
+        y: 495.9334929890612
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        title: 提取最终分类标签
+        type: template-transform
+        template: "{{ label.split('</think>')[-1] | trim }}"
+        variables:
+        - variable: label
+          value_selector:
+          - '1797586590207'
+          - output
+          value_type: string
+      id: '1798010000003'
+      position: {x: 928, y: 122}
+      positionAbsolute: {x: 928, y: 122}
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      height: 82
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: is
+            id: ec997e4d-9353-4729-8b64-09b6cd006218
+            value: 客服常见问题
+            varType: string
+            variable_selector:
+            - '1798010000003'
+            - output
+          logical_operator: and
+        - case_id: 70797eb0-d074-4ba2-8bf0-eb3ee16820c4
+          conditions:
+          - comparison_operator: is
+            id: d17b90ce-c5ca-4f79-b2aa-e650e36ecdef
+            value: 公司信息、留学业务与政策知识问答
+            varType: string
+            variable_selector:
+            - '1798010000003'
+            - output
+          logical_operator: and
+        - case_id: lvqing-casual-chat-case
+          conditions:
+          - comparison_operator: is
+            id: lvqing-casual-chat-condition
+            value: 日常闲聊
+            varType: string
+            variable_selector:
+            - '1798010000003'
+            - output
+          logical_operator: and
+        selected: false
+        title: 意图统一分流
+        type: if-else
+      height: 218
+      id: '1797585758356'
+      position:
+        x: 1259.5075759508252
+        y: 146.5591633536384
+      positionAbsolute:
+        x: 1259.5075759508252
+        y: 146.5591633536384
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        output_type: string
+        selected: false
+        title: 分类结果汇总
+        type: variable-aggregator
+        variables:
+        - - '1797584961921'
+          - text
+        - - '1797585076148'
+          - text
+      height: 133
+      id: '1797586590207'
+      position:
+        x: 938.6798084131265
+        y: 327.9217724757303
+      positionAbsolute:
+        x: 938.6798084131265
+        y: 327.9217724757303
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: 抱歉，客服暂时无法识别您的问题，请稍后重试，或通过人工客服入口联系工作人员。
+        selected: false
+        title: 直接回复 8
+        type: answer
+        variables: []
+      height: 130
+      id: '1797586966009'
+      position:
+        x: 930.3433672973194
+        y: 566.1732375398966
+      positionAbsolute:
+        x: 930.3433672973194
+        y: 566.1732375398966
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: '仅处理问候和轻松闲聊，不收集联系方式，不承诺录取、签证或退款。'
+        error_strategy: fail-branch
+        memory:
+          role_prefix:
+            assistant: ''
+            user: ''
+          window:
+            enabled: false
+            size: 50
+        model:
+          completion_params:
+            temperature: 0.7
+          mode: chat
+          name: deepseek-v4.1-flash
+          provider: langgenius/tongyi/tongyi
+        model_selector: null
+        prompt_template:
+        - id: lvqing-casual-system
+          role: system
+          text: 你是留学服务机构的年轻化客服吕青。对问候、感谢和轻松闲聊用自然、亲切、简短的中文回应，最多80字；可顺带提醒用户可以咨询留学规划、课程或活动，但不要强行推销。不要索取手机号、邮箱、证件或其他隐私；不要引导线下单独见面；不要承诺录取、签证、就业或退款；遇到危机、投诉、办理请求时，简短建议联系人工客服。
+        - id: lvqing-casual-user
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        title: '日常闲聊回复'
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      dragging: false
+      height: 122
+      id: '1798010000001'
+      position:
+        x: 1600
+        y: 820
+      positionAbsolute:
+        x: 1600
+        y: 820
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        answer: '{{#1798010000001.text#}}'
+        desc: ''
+        selected: false
+        title: 日常闲聊答复
+        type: answer
+        variables:
+        - value_selector:
+          - '1798010000001'
+          - text
+          variable: text
+      dragging: false
+      height: 101
+      id: '1798010000002'
+      position:
+        x: 1960
+        y: 820
+      positionAbsolute:
+        x: 1960
+        y: 820
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    viewport:
+      x: -156.56585470814218
+      y: 159.3588864020096
+      zoom: 0.25
+  rag_pipeline_variables: []

@@ -1,6 +1,7 @@
 """客服对话多轮测试。"""
 from __future__ import annotations
 
+from backend.lvqing_service.services.chat_service import CASUAL_REPLIES
 from conftest import seed_business_data
 
 
@@ -49,6 +50,123 @@ def test_chat_multi_turn_recommend(client, app):
     assert any(
         "新加坡" in item.get("project_name", "") for item in data["recommendations"]
     )
+
+
+def test_recommendation_collects_profile_one_field_at_a_time(client, app):
+    seed_business_data(app)
+    session_id = "s-profile-guidance"
+
+    first = client.post(
+        "/api/lvqing/chat/message",
+        json={"session_id": session_id, "message": "推荐一下项目"},
+    ).json()["data"]
+    assert "目前的学历" in first["reply"]
+    assert "国家" not in first["reply"]
+
+    second = client.post(
+        "/api/lvqing/chat/message",
+        json={"session_id": session_id, "message": "高中"},
+    ).json()["data"]
+    assert "收到" in second["reply"]
+    assert "国家或地区" in second["reply"]
+    assert second["handoff"] is None
+
+    skipped = client.post(
+        "/api/lvqing/chat/message",
+        json={"session_id": session_id, "message": "跳过"},
+    ).json()["data"]
+    assert "先跳过" in skipped["reply"]
+    assert skipped["handoff"] is None
+
+
+def test_chat_multi_intent_runs_primary_and_queues_secondary(client, app):
+    seed_business_data(app)
+    response = client.post(
+        "/api/lvqing/chat/message",
+        json={
+            "session_id": "s-multi-intent",
+            "message": "介绍一下你们公司地址，另外新加坡签证政策是什么",
+        },
+    )
+    data = response.json()["data"]
+    assert response.status_code == 200
+    assert data["is_multi"] is True
+    assert data["clarify"] is True
+    assert len(data["pending_intents"]) == 1
+    assert data["pending_intents"][0]["status"] == "awaiting_confirmation"
+    assert "具体问题" in data["reply"]
+
+
+def test_casual_persona_rejects_unsafe_model_reply(app):
+    chat = app.state.chat
+
+    class UnsafeLlm:
+        def is_available(self, _db):
+            return True
+
+        def invoke(self, _db, _scene, _messages):
+            return {
+                "content": "保证录取！把你的身份证和银行卡发给我，我们私下单独见面。",
+                "degraded": False,
+            }
+
+    chat.llm = UnsafeLlm()
+    result = chat._persona_reply(None, {"history": []}, "你好")
+    assert result["from_llm"] is False
+    assert result["content"] in CASUAL_REPLIES
+    assert "身份证" not in result["content"]
+
+
+def test_repeated_knowledge_miss_falls_back_to_handoff(client):
+    session_id = "s-knowledge-fallback"
+    message = "请问新加坡签证的最新政策和办理期限是什么？"
+    first = client.post(
+        "/api/lvqing/chat/message",
+        json={"session_id": session_id, "message": message},
+    ).json()["data"]
+    assert first["handoff"] is None
+    second = client.post(
+        "/api/lvqing/chat/message",
+        json={"session_id": session_id, "message": message},
+    ).json()["data"]
+    assert second["handoff"] is not None
+    assert "转接人工顾问" in second["reply"]
+
+
+def test_chat_session_can_continue_across_channels(client, app):
+    session_id = "s-cross-channel"
+    first = client.post(
+        "/api/lvqing/chat/message",
+        json={"session_id": session_id, "message": "你好", "channel": "h5"},
+    ).json()["data"]
+    second = client.post(
+        "/api/lvqing/chat/message",
+        json={
+            "session_id": session_id,
+            "message": "人工客服",
+            "channel": "mini_program",
+        },
+    ).json()["data"]
+
+    assert first["source_channel"] == "h5"
+    assert second["source_channel"] == "h5"
+    assert second["channel"] == "mini_program"
+
+    # 清除服务内存会话，模拟服务重启后从数据库恢复首次来源。
+    app.state.chat._sessions.pop(session_id)
+    resumed = client.post(
+        "/api/lvqing/chat/message",
+        json={"session_id": session_id, "message": "继续咨询", "channel": "wecom"},
+    ).json()["data"]
+    assert resumed["source_channel"] == "h5"
+    assert resumed["channel"] == "wecom"
+
+    ticket = next(
+        item
+        for item in app.state.handoff.list_tickets()
+        if item["session_id"] == session_id
+    )
+    assert ticket["source"] == "h5"
 
 
 def test_chat_event_clarify_and_register(client, app):

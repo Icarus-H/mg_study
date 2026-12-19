@@ -57,7 +57,7 @@ class Monitor:
             if not ok:
                 st["error"] += 1
             st["latencies"].append(rec["latency_ms"])
-        if not ok:
+        if not ok or rec["latency_ms"] >= self.settings.alert_p95_latency_ms:
             self.evaluate_alerts()
 
     def record_llm_event(self, event: Dict[str, Any]):
@@ -65,7 +65,9 @@ class Monitor:
         item["ts"] = time.time()
         with self._lock:
             self._llm_events.append(item)
-        if event.get("type") == "call" and not event.get("success"):
+        if event.get("type") == "rate_limited" or (
+            event.get("type") == "call" and not event.get("success")
+        ):
             self.evaluate_alerts()
 
     def incr_counter(self, name: str):

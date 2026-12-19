@@ -8,11 +8,16 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from typing import List
+from pathlib import Path
+from typing import Dict, List, Tuple
 
 import numpy as np
 
 DIM = 512
+HASH_MODEL_ID = "hash-chargram-512-v1"
+BGE_QUERY_INSTRUCTION = "为这个句子生成表示以用于检索相关文章："
+_VECTOR_MAGIC = b"LQVE1"
+_MODEL_CACHE: Dict[Tuple[str, str, str], object] = {}
 _TOKEN_RE = re.compile(r"[A-Za-z0-9]+|[\u4e00-\u9fff]")
 
 
@@ -49,15 +54,128 @@ def embed_text(text: str) -> np.ndarray:
     return vec
 
 
-def serialize_vector(vec: np.ndarray) -> bytes:
-    return np.asarray(vec, dtype=np.float32).tobytes()
+def embedding_model_id(provider: str, model_name: str = "") -> str:
+    provider = (provider or "hash").strip().lower()
+    if provider == "hash":
+        return HASH_MODEL_ID
+    if provider == "bge_small_zh":
+        return f"sentence-transformers:{model_name or 'BAAI/bge-small-zh-v1.5'}"
+    raise ValueError(f"Unsupported embedding provider: {provider}")
 
 
-def deserialize_vector(blob: bytes | None) -> np.ndarray | None:
+def _sentence_transformer(provider: str, model_name: str, cache_dir: Path):
+    cache_key = (provider, model_name, str(cache_dir))
+    model = _MODEL_CACHE.get(cache_key)
+    if model is not None:
+        return model
+    if provider != "bge_small_zh":
+        raise ValueError(f"Unsupported embedding provider: {provider}")
+    try:
+        from sentence_transformers import SentenceTransformer
+    except ImportError as exc:
+        raise RuntimeError(
+            "BGE-small-zh requires optional dependencies; install "
+            "backend/lvqing_service/requirements-embedding.txt"
+        ) from exc
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        model = SentenceTransformer(
+            model_name or "BAAI/bge-small-zh-v1.5",
+            device="cpu",
+            cache_folder=str(cache_dir),
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(
+            f"Unable to load embedding model {model_name!r}; check model download/cache"
+        ) from exc
+    _MODEL_CACHE[cache_key] = model
+    return model
+
+
+def embed_document(
+    text: str,
+    provider: str = "hash",
+    model_name: str = "BAAI/bge-small-zh-v1.5",
+    cache_dir: Path = Path(".cache/embeddings"),
+) -> np.ndarray:
+    if (provider or "hash").strip().lower() == "hash":
+        return embed_text(text)
+    model = _sentence_transformer(provider, model_name, cache_dir)
+    vec = model.encode(
+        [text or ""],
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        show_progress_bar=False,
+    )[0]
+    return _validate_model_vector(vec)
+
+
+def embed_query(
+    text: str,
+    provider: str = "hash",
+    model_name: str = "BAAI/bge-small-zh-v1.5",
+    cache_dir: Path = Path(".cache/embeddings"),
+) -> np.ndarray:
+    if (provider or "hash").strip().lower() == "hash":
+        return embed_text(text)
+    model = _sentence_transformer(provider, model_name, cache_dir)
+    vec = model.encode(
+        [text or ""],
+        prompt=BGE_QUERY_INSTRUCTION,
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        show_progress_bar=False,
+    )[0]
+    return _validate_model_vector(vec)
+
+
+def _validate_model_vector(vector) -> np.ndarray:
+    vec = np.asarray(vector, dtype=np.float32).reshape(-1)
+    if vec.shape[0] != DIM:
+        raise ValueError(
+            f"Embedding dimension mismatch: expected {DIM}, got {vec.shape[0]}"
+        )
+    if not np.all(np.isfinite(vec)):
+        raise ValueError("Embedding vector contains non-finite values")
+    norm = float(np.linalg.norm(vec))
+    if norm <= 0:
+        raise ValueError("Embedding vector has zero norm")
+    return (vec / norm).astype(np.float32)
+
+
+def serialize_vector(
+    vec: np.ndarray, model_id: str = HASH_MODEL_ID
+) -> bytes:
+    model_bytes = model_id.encode("utf-8")
+    if not model_bytes or len(model_bytes) > 255:
+        raise ValueError("embedding model id must be between 1 and 255 bytes")
+    arr = np.asarray(vec, dtype=np.float32).reshape(-1)
+    if arr.shape[0] != DIM or not np.all(np.isfinite(arr)):
+        raise ValueError(f"embedding vector must contain {DIM} finite values")
+    return _VECTOR_MAGIC + bytes([len(model_bytes)]) + model_bytes + arr.tobytes()
+
+
+def deserialize_vector(
+    blob: bytes | None, expected_model_id: str | None = None
+) -> np.ndarray | None:
     if not blob:
         return None
     try:
-        arr = np.frombuffer(blob, dtype=np.float32)
+        payload = blob
+        if blob.startswith(_VECTOR_MAGIC):
+            offset = len(_VECTOR_MAGIC)
+            model_id_size = blob[offset]
+            offset += 1
+            model_id = blob[offset : offset + model_id_size].decode("utf-8")
+            offset += model_id_size
+            if expected_model_id and model_id != expected_model_id:
+                return None
+            payload = blob[offset:]
+        else:
+            # Backward compatibility: old database vectors are raw 512-d hash vectors.
+            if expected_model_id and expected_model_id != HASH_MODEL_ID:
+                return None
+        arr = np.frombuffer(payload, dtype=np.float32)
         if arr.shape[0] != DIM:
             return None
         norm = float(np.linalg.norm(arr))
