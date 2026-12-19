@@ -1,10 +1,10 @@
 # 俊钦 Dify 接入
 
-五份应用使用 DSL 0.7.0。先启动俊钦服务（8001）和网关（8000），在[工作台](http://localhost:8000/junqin_web/)确认测试账号能登录。Dify 容器须能访问 `http://host.docker.internal:8000/api/junqin/`。若回环监听导致容器访问失败，只向可信网络开放网关，或调整 HTTP 节点的地址。工作台和 H5 链接应指向用户浏览器可达的网关地址。
+五份应用使用 DSL 0.7.0。先启动俊钦服务（8001）和网关（8000），在[工作台](http://localhost:8000/junqin_web/)确认测试账号能登录。Dify 容器须能访问网关回调地址：同机 Docker 默认用 `http://host.docker.internal:8000/api/junqin/`；若接入局域网远程 Dify 服务器（如团队共享实例），须在仓库根目录 `.env` 设置 `GATEWAY_HOST=0.0.0.0` 并重启网关，将 4 个 HTTP 回调节点（`5003`/`1003`/`2004`/`3004`）中的 `host.docker.internal:8000` 替换为本机局域网网关地址（`http://<本机局域网IP>:8000`），同时确保 Dify 服务端 SSRF 策略与本机防火墙放行对应网段与 `8000` 端口。工作台和 H5 链接应指向用户浏览器可达的网关地址。
 
 ## 导入顺序
 
-在 [Dify 工作室](http://localhost:80/apps) 逐个导入。模型、工作流工具由工作区授权，导入文件不含密钥。
+在 Dify 工作室（本机 Docker 为 [http://localhost:80/apps](http://localhost:80/apps)，局域网共享实例用实际服务器地址）逐个导入。模型、工作流工具由工作区授权，导入文件不含密钥。
 
 | 文件 | 发布前操作 |
 | --- | --- |
@@ -46,9 +46,10 @@
 DIFY_BASE_URL=http://localhost:80
 DIFY_API_KEY_JUNQIN=
 DIFY_SUMMARY_API_KEY=
+DIFY_TIMEOUT=20
 ```
 
-`DIFY_API_KEY_JUNQIN` 对应主流程的 `/v1/chat-messages`（兼容旧变量 `DIFY_CHAT_API_KEY`），`DIFY_SUMMARY_API_KEY` 对应摘要的 `/v1/workflows/run`。仅允许可信人员查看运行日志和短期登录令牌。勿在网页、DSL 或提交中保存凭据。
+`DIFY_API_KEY_JUNQIN` 对应主流程的 `/v1/chat-messages`（兼容旧变量 `DIFY_CHAT_API_KEY`），`DIFY_SUMMARY_API_KEY` 对应摘要的 `/v1/workflows/run`；接入真实远程大模型时建议将 `DIFY_TIMEOUT` 设为 `20`（`.env.example` 缺省 `4` 秒用于本地未配模型时快速降级）。仅允许可信人员查看运行日志和短期登录令牌。勿在网页、DSL 或提交中保存凭据。
 
 ## 联调验收
 

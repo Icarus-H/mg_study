@@ -1,0 +1,144 @@
+{
+  "menu": {
+    "button": [
+      {
+        "name": "常用功能",
+        "sub_button": [
+          {"type": "click", "name": "我的功能菜单", "key": "jq_menu_home"},
+          {"type": "click", "name": "进度与待办", "key": "jq_menu_progress"},
+          {"type": "click", "name": "快捷提问", "key": "jq_menu_presets"},
+          {"type": "click", "name": "更多服务模块", "key": "jq_menu_modules"}
+        ]
+      },
+      {
+        "name": "快捷办理",
+        "sub_button": [
+          {"type": "click", "name": "发起业务申请", "key": "jq_menu_apply"},
+          {"type": "click", "name": "上传材料文件", "key": "jq_menu_upload"},
+          {"type": "click", "name": "打开移动工作台", "key": "jq_menu_h5"}
+        ]
+      },
+      {
+        "name": "我的",
+        "sub_button": [
+          {"type": "click", "name": "我的身份与权限", "key": "jq_menu_profile"},
+          {"type": "click", "name": "账号绑定与切换", "key": "jq_menu_bind"},
+          {"type": "click", "name": "使用帮助", "key": "jq_menu_help"}
+        ]
+      }
+    ]
+  },
+  "presets": {
+    "prospect": [
+      {"id": "courses", "label": "了解留学课程", "query": "有哪些留学课程可以选择？", "module": "m2_customer_service", "enabled": true},
+      {"id": "events", "label": "近期讲座与报名", "query": "近期有哪些留学讲座，如何报名？", "module": "m2_customer_service", "enabled": true}
+    ],
+    "student": [
+      {"id": "leave", "label": "我的请假", "query": "我的请假", "module": "junqin_main", "enabled": true},
+      {"id": "feedback", "label": "投诉与工单进度", "query": "我的工单", "module": "junqin_main", "enabled": true},
+      {"id": "scores", "label": "我的成绩", "query": "我的成绩", "module": "junqin_main", "enabled": true},
+      {"id": "care", "label": "申请材料截止日期", "query": "我近期有哪些申请材料即将截止？", "module": "m4_student_care", "enabled": true}
+    ],
+    "employee": [
+      {"id": "pending", "label": "待处理工单", "query": "待处理工单", "module": "junqin_main", "enabled": true},
+      {"id": "daily", "label": "整理口述日报", "query": "如何把今天的跟进记录整理成日报？", "module": "m3_daily_report", "enabled": true},
+      {"id": "todos", "label": "今日待办", "query": "我今天有哪些待跟进事项？", "module": "m3_todo_center", "enabled": true}
+    ],
+    "team_leader": [
+      {"id": "pending", "label": "待审请假", "query": "待审请假", "module": "junqin_main", "enabled": true},
+      {"id": "feedback", "label": "待处理工单", "query": "待处理工单", "module": "junqin_main", "enabled": true},
+      {"id": "scores", "label": "班级成绩", "query": "查看学生成绩", "module": "junqin_main", "enabled": true},
+      {"id": "report", "label": "班级周报", "query": "请汇总本周班级的学习情况。", "module": "m5_smart_report", "enabled": true}
+    ],
+    "manager": [
+      {"id": "pending", "label": "查看待审请假", "query": "待审请假", "module": "junqin_main", "enabled": true},
+      {"id": "feedback", "label": "查看部门工单", "query": "查看工单", "module": "junqin_main", "enabled": true},
+      {"id": "customer", "label": "客户跟进建议", "query": "怎样根据客户材料整理跟进建议？", "module": "m1_customer_eval", "enabled": true},
+      {"id": "report", "label": "部门服务周报", "query": "请汇总本周部门服务情况。", "module": "m5_smart_report", "enabled": true}
+    ],
+    "admin": [
+      {"id": "pending", "label": "待审请假", "query": "待审请假", "module": "junqin_main", "enabled": true},
+      {"id": "feedback", "label": "待处理工单", "query": "待处理工单", "module": "junqin_main", "enabled": true},
+      {"id": "todos", "label": "待办提醒", "query": "有哪些需要我跟进的待办？", "module": "m3_todo_center", "enabled": true},
+      {"id": "report", "label": "机构服务月报", "query": "请汇总本月机构服务情况。", "module": "m5_smart_report", "enabled": true}
+    ]
+  },
+  "flows": {
+    "junqin_main": {
+      "name": "镁学助手",
+      "owner": "junqin",
+      "kind": "dify_chat",
+      "enabled": true,
+      "allowed_roles": ["student", "employee", "team_leader", "manager", "admin"],
+      "description": "按当前身份查询和办理工作台业务。",
+      "placeholder_reply": "请登录工作台办理。"
+    },
+    "m2_customer_service": {
+      "name": "M2 智能客服",
+      "owner": "lvqing",
+      "kind": "dify_chat",
+      "enabled": false,
+      "allowed_roles": ["prospect", "admin"],
+      "description": "了解课程、费用与活动报名。",
+      "placeholder_reply": "智能客服暂未接入，课程及讲座信息请咨询顾问。"
+    },
+    "m1_customer_eval": {
+      "name": "M1 客户研判",
+      "owner": "zenan",
+      "kind": "dify_chat",
+      "input_field": "text",
+      "enabled": false,
+      "allowed_roles": ["manager", "admin"],
+      "description": "分析客户材料，提供跟进建议。",
+      "placeholder_reply": "客户研判暂未接入，可先上传客户材料。"
+    },
+    "m3_daily_report": {
+      "name": "M3 口述日报",
+      "owner": "junjie",
+      "kind": "dify_chat",
+      "enabled": false,
+      "allowed_roles": ["employee", "team_leader", "manager", "admin"],
+      "description": "将语音记录整理为工作日报。",
+      "placeholder_reply": "口述日报暂未接入，可先上传语音记录。"
+    },
+    "m3_todo_center": {
+      "name": "M3 待办中心",
+      "owner": "wenhao",
+      "kind": "dify_chat",
+      "enabled": false,
+      "allowed_roles": ["employee", "team_leader", "manager", "admin"],
+      "description": "集中查看需要跟进的事项。",
+      "placeholder_reply": "待办中心暂未接入，可通过「进度与待办」查询当前事项。"
+    },
+    "m4_student_care": {
+      "name": "M4 学生关怀",
+      "owner": "qimei",
+      "kind": "dify_chat",
+      "enabled": false,
+      "allowed_roles": ["student", "admin"],
+      "description": "查询申请进度与学业提醒。",
+      "placeholder_reply": "学生关怀暂未接入，申请进度请联系班主任。"
+    },
+    "m5_smart_report": {
+      "name": "M5 智能报告",
+      "owner": "junjie",
+      "kind": "dify_chat",
+      "enabled": false,
+      "allowed_roles": ["team_leader", "manager", "admin"],
+      "description": "汇总权限范围内的服务情况。",
+      "placeholder_reply": "智能报告暂未接入，可先在工作台查看业务记录。"
+    }
+  },
+  "routing": {
+    "by_role": {
+      "prospect": "m2_customer_service",
+      "student": "junqin_main",
+      "employee": "junqin_main",
+      "team_leader": "junqin_main",
+      "manager": "junqin_main",
+      "admin": "junqin_main"
+    },
+    "by_user_id": {},
+    "by_wecom_userid": {}
+  }
+}
