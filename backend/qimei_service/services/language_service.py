@@ -31,6 +31,55 @@ _CACHE_LIMIT = 4000
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _URL_RE = re.compile(r"(https?://[^\s<>\"'）)\]】]+|/qimei/[^\s<>\"'）)\]】]+)")
 
+# 拉丁字母语言识别用高频功能词（仅用于判断输入/回复是否已是目标语言，容错优先）
+_LATIN_STOPWORDS: dict[str, set[str]] = {
+    "en": {
+        "the", "is", "are", "am", "my", "me", "you", "your", "to", "of", "and", "for",
+        "please", "what", "how", "can", "could", "do", "does", "have", "has", "with",
+        "about", "status", "application", "progress", "help", "hello", "hi", "not", "in",
+    },
+    "de": {
+        "ich", "mein", "meine", "meiner", "ist", "sind", "der", "die", "das", "und", "nicht",
+        "bitte", "wie", "was", "wo", "zu", "mit", "für", "fur", "bewerbung", "abbrechen",
+        "prüfung", "prufung", "stand", "status", "danke", "hilfe", "hallo", "keine", "vorgang",
+        "beendet", "bestehende", "einträge", "eintraege", "bleiben", "unverändert", "unveraendert",
+        "welche", "unterlagen", "unterlage", "brauche", "fuer", "ein", "deutschland", "visum",
+    },
+    "fr": {
+        "je", "mon", "ma", "mes", "est", "sont", "le", "la", "les", "des", "une", "un", "avec",
+        "pour", "comment", "quoi", "où", "ou", "merci", "demande", "statut", "bonjour", "aide",
+        "pas", "cette", "votre", "vos", "dans", "et",
+    },
+    "es": {
+        "yo", "mi", "mis", "es", "son", "el", "la", "los", "las", "una", "un", "con", "para",
+        "por", "favor", "como", "cómo", "que", "qué", "dónde", "donde", "estado", "solicitud",
+        "hola", "ayuda", "no", "esta", "este", "su", "tus", "en",
+    },
+    "it": {
+        "io", "mio", "mia", "è", "sono", "il", "lo", "la", "gli", "le", "un", "una", "con",
+        "per", "come", "cosa", "dove", "grazie", "stato", "domanda", "ciao", "aiuto", "non",
+        "questa", "questo", "tuo", "tua", "in", "e",
+    },
+    "pt": {
+        "eu", "meu", "minha", "é", "são", "sao", "o", "a", "os", "as", "um", "uma", "com",
+        "para", "por", "favor", "como", "que", "onde", "status", "pedido", "olá", "ola",
+        "ajuda", "não", "nao", "esta", "este", "seu", "sua", "em", "e",
+    },
+}
+
+_TRANSLATION_FALLBACKS: dict[str, str] = {
+    "en": "I couldn't translate this reply right now. Please try again in a moment.",
+    "de": "Ich konnte diese Antwort gerade nicht übersetzen. Bitte versuche es gleich noch einmal.",
+    "fr": "Je n'ai pas pu traduire cette réponse pour le moment. Veuillez réessayer dans un instant.",
+    "ja": "現在、この返信を翻訳できませんでした。少し後にもう一度お試しください。",
+    "ko": "지금 이 답변을 번역하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "es": "No pude traducir esta respuesta ahora. Inténtalo de nuevo en unos momentos.",
+    "it": "Non sono riuscito a tradurre questa risposta. Riprova tra poco.",
+    "pt": "Não consegui traduzir esta resposta agora. Tente novamente em instantes.",
+    "ru": "Не удалось перевести этот ответ. Пожалуйста, попробуйте ещё раз чуть позже.",
+    "zh": "暂时无法翻译这条回复，请稍后再试。",
+}
+
 
 # ============================================================
 # 语言/国家解析
@@ -94,6 +143,55 @@ def resolve_language(student: Any = None, requested: str | None = None) -> str:
         if country:
             return language_for_country(country)
     return "zh"
+
+
+def is_auto_language(requested: str | None) -> bool:
+    """是否要求自动判断本次会话语言。"""
+    raw = str(requested or "").strip().lower()
+    return raw in ("", lib.AUTO_LANGUAGE, "default")
+
+
+def detect_language(text: str | None) -> str | None:
+    """根据文本本身猜测语言；无法判断时返回 None。
+
+    只用于 auto 场景和回复译前判断，不替代显式选择。日语假名、韩文、西里尔字母
+    优先按字符判断；拉丁字母再按高频功能词打分，避免把短英文误判成其他拉丁语言。
+    """
+    raw = str(text or "")
+    if not raw.strip():
+        return None
+    if re.search(r"[\u3040-\u30ff]", raw):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af\u1100-\u11ff]", raw):
+        return "ko"
+    if re.search(r"[\u0400-\u04ff]", raw):
+        return "ru"
+
+    han = len(_CJK_RE.findall(raw))
+    words = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ]+", raw.lower())
+    latin_chars = sum(len(word) for word in words)
+    if han and (not words or han * 2 >= latin_chars or han >= 2):
+        return "zh"
+    if not words:
+        return None
+
+    lowered = raw.lower()
+    # 德语特有字符、西葡语鼻音/倒问号等强特征优先
+    if re.search(r"[ßäöü]", lowered):
+        return "de"
+    if re.search(r"[ñ¿¡]", lowered):
+        return "es"
+    if re.search(r"[ãõ]", lowered):
+        return "pt"
+
+    scores = {
+        code: sum(1 for word in words if word in markers)
+        for code, markers in _LATIN_STOPWORDS.items()
+    }
+    best = max(scores, key=lambda code: scores[code])
+    if scores[best] > 0:
+        return best
+    return "en"
 
 
 def language_options() -> list[dict[str, str]]:
@@ -229,8 +327,12 @@ def _split_text(text: str, limit: int = 1000) -> list[str]:
     return parts
 
 
-def _translate(text: str, target: str, source: str = "zh") -> str | None:
-    """翻译文本；失败返回 None（调用方决定回退策略）。"""
+def _translate(text: str, target: str, source: str = "zh", *, allow_reply: bool = False) -> str | None:
+    """翻译文本；失败返回 None（调用方决定回退策略）。
+
+    allow_reply=False 时保留旧的白名单/mock 门禁，只翻译公开固定控件文本；
+    最终学生回复会单独走 allow_reply=True（仅受 translation_enabled 控制）。
+    """
     if text is None:
         return None
     if not str(text).strip():
@@ -241,10 +343,13 @@ def _translate(text: str, target: str, source: str = "zh") -> str | None:
         return None
     if source_code != "auto" and source_code == target_code:
         return str(text)
-    # 仅可翻译公开的固定控件文本。不外发用户提问、数据回复或记忆。
-    if (settings.mock_base_services or not settings.translation_enabled
-            or text not in {"打开对应页面", "查看申请进度", "查看考试安排", "查看详情"}):
+    if not settings.translation_enabled:
         return None
+    if not allow_reply:
+        # 仅可翻译公开的固定控件文本。不外发用户提问、数据回复或记忆。
+        if (settings.mock_base_services
+                or text not in {"打开对应页面", "查看申请进度", "查看考试安排", "查看详情"}):
+            return None
     key = (source_code, target_code, str(text))
     with _CACHE_LOCK:
         cached = _CACHE.get(key)
@@ -282,9 +387,31 @@ def _translate(text: str, target: str, source: str = "zh") -> str | None:
 
 
 def translate_text(text: str, target: str, source: str = "zh") -> str:
-    """翻译文本；失败时回退原文，保证对话不中断。"""
+    """翻译公开固定文本；失败时回退原文，保证对话不中断。"""
     result = _translate(text, target, source)
     return result if result is not None else text
+
+
+def translate_final_reply(text: str, target: str, source: str = "auto") -> str:
+    """翻译最终展示给学生的回复正文，保证输出与所选语言一致。
+
+    - 目标为中文、文本为空或翻译开关关闭：原样返回。
+    - 文本已由本地结果/模型生成为目标语言：不重复调用翻译。
+    - 翻译失败：返回目标语言的简短兜底提示，避免出现中英/多语言混排。
+    """
+    raw = str(text or "")
+    target_code = normalize_code(target) or target
+    if not raw.strip() or target_code == "zh" or target_code not in lib.LANGUAGES:
+        return raw
+    if not settings.translation_enabled:
+        return raw
+    if source in ("auto", None) and detect_language(raw) == target_code:
+        return raw
+    result = _translate(raw, target_code, source or "auto", allow_reply=True)
+    if result is not None:
+        return result
+    logger.warning("final reply translation failed; returning localized fallback")
+    return _TRANSLATION_FALLBACKS.get(target_code, raw)
 
 
 def localize_label(text: str, language: str) -> str:
@@ -333,7 +460,8 @@ def normalize_input(text: str, language: str | None) -> str:
         "退订": ("unsubscribe", "abbestellen", "配信停止"),
         "紧急求助": ("emergency", "notfall", "緊急", "救急"),
         "考试时间": ("exam time", "exam schedule", "prüfungstermin", "試験はいつ", "試験日"),
-        "申请进度": ("application status", "bewerbungsstatus", "申請状況"),
+        "申请进度": ("application status", "bewerbungsstatus", "stand meiner bewerbung",
+                   "status meiner bewerbung", "申請状況"),
     }
     for canonical, terms in aliases.items():
         for term in terms:
@@ -389,13 +517,27 @@ def local_result(intent: str, language: str, data: dict, text: str) -> tuple[str
     if language not in codes:
         return text, "zh"
     key = None
+    if intent == "progress_query" and "progress" in data:
+        if not data["progress"]:
+            return (
+                "No application records found. Ask your advisor to check whether your records are up to date.",
+                "Keine Bewerbung gefunden. Bitte fragen Sie Ihre Studienberatung, ob die Daten aktuell sind.",
+                "出願記録が見つかりません。担当者にデータの更新状況をご確認ください。",
+            )[codes.index(language)], language
+        # 申请明细中的学校/经办人/联系方式由最终回复统一按所选语言翻译；
+        # 这里直接返回中文原文并标记 reply_language="zh"，由 chat_service 完成输出前翻译。
+        return text, "zh"
     if intent == "cancel":
         key = "cancel" if data.get("had_requests") else "idle"
     elif intent == "unsubscribe":
         key = "unsubscribe"
     elif intent == "human_handover" and data.get("handover"):
+        if data["handover"].get("duplicate"):
+            return ("Your request is still pending. No duplicate was sent.",
+                    "Ihre Anfrage ist noch offen. Sie wurde nicht erneut gesendet.",
+                    "担当者の対応待ちです。重複送信はしていません。")[codes.index(language)], language
         key = "sent" if data["handover"].get("notified") else "pending"
-    elif intent == "emergency" and data.get("resources") and not data["resources"][0].get("phone"):
+    elif intent == "emergency" and not data.get("peer_help") and data.get("resources") and not data["resources"][0].get("phone"):
         key = "location"
     elif intent == "academic_query" and "具体是哪一门考试" in text:
         key = "exam"

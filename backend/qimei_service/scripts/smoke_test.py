@@ -92,7 +92,15 @@ def main() -> int:
     d = payload.get("data", {})
     check("psych chat high risk", status == 200 and payload.get("code") == 0 and d.get("risk", {}).get("triggered") is True,
           f"{status} {str(payload)[:500]}")
-    check("psych chat teacher notified", d.get("risk", {}).get("teacher_notified") is True, str(d.get("risk")))
+    risk = d.get("risk") or {}
+    handover = risk.get("handover") or {}
+    receipt = handover.get("notification") or {}
+    simulated = receipt.get("is_mock") is True
+    check("psych dispatch matches receipt",
+          receipt.get("send_status") == "sent" and handover.get("target_id") is not None
+          and handover.get("dispatch_status") == ("simulation" if simulated else "sent")
+          and handover.get("notified") is (not simulated)
+          and risk.get("teacher_notified") is (not simulated), str(risk))
     resources = d.get("resources") or [{}]
     check("psych asks location without guessing", bool(resources[0].get("choices"))
           and not resources[0].get("phone") and "所在地" in resources[0].get("desc", ""), str(resources)[:200])

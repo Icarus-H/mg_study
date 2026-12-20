@@ -8,7 +8,7 @@ const P = '/api/qimei';
 const API_ROOT = (() => {
   const q = new URLSearchParams(location.search).get('api');
   if (q) return q.replace(/\/+$/, '');
-  if (location.protocol.startsWith('http') && location.port === '8006') return '';
+  if (location.protocol === 'http:' || location.protocol === 'https:') return '';
   return 'http://127.0.0.1:8006';
 })();
 
@@ -202,7 +202,7 @@ async function api(method, path, body) {
       body: body !== undefined && body !== null ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
-    throw new Error('无法连接后端服务（' + (API_ROOT || location.origin) + '），请确认 8006 服务已启动');
+    throw new Error('无法连接后端服务（' + (API_ROOT || location.origin) + '），请检查网络和服务地址。');
   }
   let payload = null;
   try { payload = await res.json(); } catch (e) { /* ignore */ }
@@ -591,7 +591,7 @@ async function viewChat() {
   if (sendBtn) sendBtn.addEventListener('click', sendChat);
   const input = document.getElementById('chatInput');
   if (input) input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
   });
   const langSel = document.getElementById('chatLang');
   if (langSel) langSel.addEventListener('change', async () => {
@@ -751,9 +751,16 @@ async function sendChat() {
   const text = input.value.trim();
   if (!text) { toast('请输入内容'); return; }
   if (state.chat.sending) return;
-  state.chat.sending = true;
+  const chat = state.chat;
+  const sessionId = chat.sessionId;
+  const draft = input.value;
+  chat.sending = true;
   const box = document.getElementById('chatMsgs');
+  box.querySelector('[data-send-error]')?.remove();
   box.insertAdjacentHTML('beforeend', `<div class="msg user"><div class="msg-bubble">${esc(text).replace(/\n/g, '<br>')}</div></div>`);
+  const pending = box.lastElementChild;
+  const current = () => state.chat === chat && input.isConnected && pending.isConnected;
+  let received = false;
   input.value = '';
   box.scrollTop = box.scrollHeight;
   const sendBtn = document.getElementById('chatSend');
@@ -762,21 +769,46 @@ async function sendChat() {
     const payload = { content: text, session_id: state.chat.sessionId || undefined };
     if (state.chat.language) payload.language = state.chat.language;
     const res = await api('POST', '/chat/messages', payload);
+    received = true;
+    if (!current() || chat.sessionId !== sessionId) return;
     state.chat.sessionId = res.session_id;
     if (res.language && res.language !== (state.chat.langData && state.chat.langData.language)) {
       await loadChatLanguage();
     }
+    if (!current() || chat.sessionId !== res.session_id) return;
     appendAssistantResult(res);
     await loadSessions();
   } catch (e) {
-    toast(e.message, 'error');
-    box.insertAdjacentHTML('beforeend', `<div class="msg assistant"><div class="msg-bubble">${esc(e.message)}</div></div>`);
+    if (!current()) return;
+    if (received) {
+      toast('消息已发送，显示异常，请刷新会话。', 'error');
+      return;
+    }
+    if (chat.sessionId !== sessionId) return;
+    if (!input.value) {
+      pending.remove();
+      input.value = draft;
+      input.focus();
+    } else {
+      const status = document.createElement('div');
+      status.className = 'msg-meta';
+      status.textContent = '未确认发送成功';
+      pending.append(status);
+    }
+    const error = document.createElement('div');
+    error.dataset.sendError = '';
+    error.className = 'notice';
+    error.setAttribute('role', 'alert');
+    error.textContent = e.message + ' 未确认发送成功，请先检查会话记录再重试。';
+    box.append(error);
+  } finally {
+    chat.sending = false;
+    if (state.chat === chat) {
+      const btn = document.getElementById('chatSend');
+      if (btn) { btn.disabled = false; btn.textContent = chatUiLabel('send'); }
+      if (box.isConnected) box.scrollTop = box.scrollHeight;
+    }
   }
-  state.chat.sending = false;
-  const btn = document.getElementById('chatSend');
-  if (btn) { btn.disabled = false; btn.textContent = chatUiLabel('send'); }
-  const box2 = document.getElementById('chatMsgs');
-  if (box2) box2.scrollTop = box2.scrollHeight;
 }
 
 function appendAssistantResult(res) {
@@ -823,7 +855,7 @@ function appendAssistantResult(res) {
   const actionNodes = box.querySelectorAll('.msg:last-child [data-chat-action]');
   actionNodes.forEach((el) => el.addEventListener('click', () => {
     const url = el.dataset.chatAction || '';
-    const map = { academic: 'academic', progress: 'progress', life: 'life', upsell: 'upsell', psych: 'psych', chat: 'chat' };
+    const map = { academic: 'academic', progress: 'progress', life: 'life', fees: 'fees', upsell: 'upsell', psych: 'psych', chat: 'chat' };
     const key = Object.keys(map).find((k) => url.includes(k));
     if (key) switchView(map[key]); else toast('该链接暂不支持在本页打开');
   }));
@@ -3089,13 +3121,31 @@ async function renderOpsGuardians(box) {
 }
 
 async function renderOpsGaps(box) {
-  const [gapData, fbData] = await Promise.all([
+  const [gapData, fbData, cpData] = await Promise.all([
     api('GET', '/admin/knowledge-gaps'),
     api('GET', '/admin/chat-feedback?limit=50'),
+    api('GET', '/admin/complaints?limit=50'),
   ]);
   const gaps = gapData.items || [];
   const fbs = fbData.items || [];
+  const complaints = cpData.items || [];
   box.innerHTML = `
+    <div class="card">
+      <div class="section-title">智能助手投诉/反馈（最近 50 条）</div>
+      ${complaints.length ? complaints.map((c) => `
+        <div class="ops-item" style="padding:10px 0">
+          <div class="row" style="justify-content:space-between">
+            <b>${esc(c.student_name || '学生')}</b>
+            <span class="badge ${c.status === 'pending' ? 'badge-orange' : 'badge-green'}">${c.status === 'pending' ? '待处理' : '已处理'}</span>
+          </div>
+          <div class="small muted">${esc(c.create_time || '')} · ${esc(c.category || '其他')} · ${c.summary_source === 'm4_03' ? 'M4-03 摘要' : '本地摘要'}</div>
+          <div class="muted" style="margin:4px 0">${esc(c.summary || '')}</div>
+          <details><summary>学生原文</summary><div style="white-space:pre-wrap;margin-top:4px">${esc(c.content || '')}</div></details>
+          ${c.handle_note ? `<div class="small muted">处理备注：${esc(c.handle_note)}</div>` : ''}
+          ${c.handler_name ? `<div class="small muted">处理人：${esc(c.handler_name)}</div>` : ''}
+          ${c.status === 'pending' ? `<div class="row" style="margin-top:6px"><button class="btn small" type="button" data-complaint-handle="${c.id}">标记已处理</button></div>` : ''}
+        </div>`).join('<hr/>') : emptyHtml('暂无投诉/反馈')}
+    </div>
     <div class="card">
       <div class="section-title">学生提问待确认（${gaps.length}）</div>
       ${gaps.length ? gaps.map((g) => `
@@ -3134,6 +3184,15 @@ async function renderOpsGaps(box) {
     try {
       await api('POST', `/admin/knowledge-gaps/${id}/answer`, { answer });
       toast('已回复学生', 'ok');
+      renderOpsTab();
+    } catch (e) { toast(e.message, 'error'); }
+  });
+  bind(box, '[data-complaint-handle]', 'click', async (el) => {
+    const note = prompt('处理备注（可选）', '');
+    if (note === null) return;
+    try {
+      await api('POST', `/admin/complaints/${el.dataset.complaintHandle}/handle`, { status: 'handled', note });
+      toast('已标记处理', 'ok');
       renderOpsTab();
     } catch (e) { toast(e.message, 'error'); }
   });

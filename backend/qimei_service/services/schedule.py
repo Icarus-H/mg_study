@@ -55,8 +55,14 @@ def next_at(previous, zone, rule, current):
     return None
 
 
+PAST_RELATIVE = re.compile(r"昨天|昨日|昨晚|昨早|前天|前晚|上周|上星期")
+
+
 def parse(text, current, parse_date):
     text = normalize(text)
+    # 相对过去的日期不能套用“只指定时刻，顺延至下一次”的规则。
+    if PAST_RELATIVE.search(text):
+        return None
     zone = zone_for(text)
     if not zone or re.search("每周|每月|隔天|每隔|左右|大概|一刻|三刻|点多|点钟后|个小时后", text):
         return None

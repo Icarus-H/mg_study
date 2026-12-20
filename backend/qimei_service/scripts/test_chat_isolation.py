@@ -189,14 +189,16 @@ class IsolationTest(unittest.TestCase):
         self.assertIn("conversation_id", local)
         self.assertIn("user_id", local)
         self.assertNotIn("variable: student_id", local)
-        # 第二模型审核：解析回复后进入 LLM 审核节点，审核输出经清理节点去掉推理标记后再返回学生。
+        # 第二模型审核：解析回复后调用 EX-01 独立审计工作流，仅审计通过时返回候选回复。
         self.assertIn("1734431100006", local)
         self.assertIn("1734431100007", local)
-        self.assertIn("type: llm", local)
-        self.assertIn("title: 二次审核模型", local)
-        self.assertIn("title: 清理审核输出", local)
+        self.assertIn("title: 调用 EX-01 审计", local)
+        self.assertIn("title: 解析 EX-01 审计结果", local)
+        self.assertIn("env.EX01_API_BASE", local)
+        self.assertIn("env.EX01_API_KEY", local)
         self.assertIn("{{#1734431100007.reply#}}", local)
         self.assertNotIn("{{#1734431100006.text#}}", local)
+        self.assertIn("FALLBACKS", local)
         self.assertIn("(think|thinking)", local)
         self.assertIn("re.sub", local)
         # 输入后先检索 Dify 公开知识库（业务政策 + 客服 FAQ），禁止接入内部员工制度库。
@@ -205,9 +207,8 @@ class IsolationTest(unittest.TestCase):
         self.assertIn("e26031b6-77e3-4405-91d0-95128595bfde", local)
         self.assertNotIn("31a7b99a-0db6-4974-89d7-530435b6f515", local)
         self.assertIn("1734431100008", local)
-        self.assertIn("{{#context#}}", local)
-        self.assertIn("memory:", local)
-        self.assertIn("size: 10", local)
+        self.assertIn("result", local)
+        self.assertNotIn("type: llm", local)
 
 
 if __name__ == "__main__":

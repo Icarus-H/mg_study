@@ -123,6 +123,8 @@ _FULLWIDTH = str.maketrans({
 # ============================================================
 def detect_tool(content: str) -> str | None:
     text = content or ""
+    if bare_expression(text) or continuation(text):
+        return "calc"
     if re.search(r"(现在|当前|今天|此刻|目前).{0,8}(几点|几时|时间|日期|几号|星期|周几|多少号)", text) or re.search(r"(几点|几号|星期几|周几)", text):
         return "time"
     if any(k in text for k in ("天气", "气温", "温度", "下雨", "降雨", "冷不冷", "热不热", "带伞", "穿什么", "天气预报", "刮风")):
@@ -148,6 +150,31 @@ _ALLOWED_BINOPS = {
     ast.Mod: operator.mod,
     ast.Pow: operator.pow,
 }
+
+
+def bare_expression(text: str) -> str | None:
+    expr = text.translate(_FULLWIDTH).strip().rstrip("=＝").strip()
+    if (not re.fullmatch(r"[\d.+*/()%-][\d.+*/()% \t-]{2,159}", expr)
+            or re.fullmatch(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}", expr)):
+        return None
+    return _calc_expr(expr)
+
+
+def continuation(text: str) -> tuple[str, str] | None:
+    match = re.fullmatch(r"(?:再|然后|接着)\s*(乘以?|除以|加上?|减去?)\s*([+-]?\d{1,15}(?:\.\d{1,10})?)"
+                         r"[。=＝]?", text.translate(_FULLWIDTH).strip())
+    if match:
+        return {"乘": "*", "除": "/", "加": "+", "减": "-"}[match[1][0]], match[2]
+    return None
+
+
+def continue_calculation(previous: str, op: str, number: str) -> dict[str, Any]:
+    # 使用受限计算器重算上一轮的原算式，避免把展示值的舍入误差带进下一轮。
+    match = re.fullmatch(r"([0-9.+*/() ×÷-]{1,320}) ≈ -?\d+(?:\.\d+)?（最多保留 4 位小数）", previous)
+    if not match:
+        return {"reply": "请提供完整算式，例如 45×2。"}
+    expr = match[1].replace(" ", "").translate(_FULLWIDTH)
+    return _handle_calc(f"({expr}){op}({number})")
 
 
 def _safe_eval(expr: str) -> float:

@@ -11,9 +11,10 @@ from typing import Any
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
-from clients import AuditError, deepseek_chat, llm_invoke, notify_send
+from clients import AuditError, AuditPending, deepseek_chat, llm_invoke, notify_send
 from config import settings
 from services import assistant_policy as policy
+from services import refund_service
 from deps import AuthUser, require_own_student
 from exceptions import ApiError
 from services import schedule
@@ -24,8 +25,10 @@ from models import (
     StudentChatFlow,
     StudentChatMessage,
     StudentChatSession,
+    StudentHumanHandover,
     StudentInfo,
     StudentKnowledgeGap,
+    StudentProfileDetail,
     StudentPsychProfile,
     StudentUpsellConsent,
     StudentUpsellLead,
@@ -34,13 +37,17 @@ from models import (
 from services import (
     academic_service,
     agent_tools_service,
+    complaint_service,
     knowledge_service,
     language_service,
     life_service,
     memory_service,
     progress_service,
     psych_service,
+    smalltalk,
     upsell_service,
+    workflow_service,
+    workspace_service,
 )
 from services.psych_service import (
     AI_NOTICE,
@@ -60,7 +67,8 @@ LEAVE_KEYWORDS = ["请假", "病假", "事假", "调休", "请假条", "审批�
 FEEDBACK_KEYWORDS = ["投诉", "差评", "售后", "意见反馈", "我要反馈", "服务不满意"]
 HUMAN_HANDOVER_KEYWORDS = ["转人工", "人工客服", "人工服务", "找人工", "联系老师", "找老师", "联系班主任", "找班主任", "找顾问", "联系顾问"]
 MOOD_SIGNAL_KEYWORDS = [
-    "心情不好", "心情很差", "心情差", "难受", "难过", "抑郁", "焦虑", "痛苦", "不开心",
+    "压力很大", "压力太大", "睡不好",
+    "心情不好", "心情很差", "心情差", "难受", "难过", "抑郁", "焦虑", "痛苦", "不开心", "不太开心",
     "想哭", "崩溃", "绝望", "压力大", "压力好大", "撑不住", "郁闷", "烦躁", "孤独", "心情低落",
     "emo", "失眠", "活不下去", "不想活", "自杀", "轻生",
     "不太理想", "不理想", "没考好", "考砸", "成绩下降", "成绩下滑", "成绩退步", "挂科了",
@@ -100,6 +108,7 @@ FLOW_INTENTS = {
     "life_interest": "life_interest",
 }
 INTENT_LABELS = {
+    "smalltalk": "日常对话",
     "emotion_chat": "情绪关怀",
     "academic_query": "学业考务查询",
     "progress_query": "进度查询",
@@ -107,11 +116,16 @@ INTENT_LABELS = {
     "upselling": "增值服务",
     "referral": "同学邀请",
     "leave_request": "请假（引导至教务模块）",
-    "feedback_submit": "反馈（引导至反馈模块）",
+    "feedback_submit": "意见反馈",
+    "profile_info": "数字档案更新",
     "exam_apply": "考试/考务申请",
     "custom_reminder": "自定义提醒",
     "life_interest": "升学/生活政策兴趣",
     "human_handover": "转接人工",
+    "handover_declined": "暂不转接",
+    "fees_query": "透明收费",
+    "study_integrity": "学术诚信",
+    "citation_help": "引用练习",
     "agent_time": "时间查询",
     "agent_weather": "天气查询",
     "agent_calc": "计算器",
@@ -157,10 +171,11 @@ SOFTEN_RULES = [
     ("知识库推送", "我帮你整理的小贴士"),
     ("不在齐镁知识库范围内", "我还在不断补充中"),
 ]
-GENTLE_CONFIRM_REPLY = (
-    "这个问题很关键，我想给你最准确的答复，不想让你因为信息不准而多担心～\n"
-    "我已经先记下来，并请负责老师帮忙确认，有结果会尽快告诉你。也可以再告诉我一些细节，我继续帮你查。"
-)
+def _gap_reply(gap: dict) -> str:
+    notice = ("已发送核实请求，尚未确认接单。" if gap.get("notified")
+              else "尚未确认通知送达，请直接联系负责顾问。")
+    return "问题已记录，目前还没有核实结果。" + notice
+
 
 COUNTRY_ALIASES = {
     "澳洲": "澳大利亚",
@@ -208,15 +223,60 @@ def popular_questions(db: Session, *, current: datetime | None = None) -> list[s
     return [PUBLIC_QUESTIONS[index][2] for index in top]
 
 
+PROFILE_UPDATE_VERBS = (
+    "更新档案", "更新我的档案", "修改档案", "修改我的档案", "补全档案", "补全我的档案",
+    "填写档案", "完善档案", "完善我的档案", "录入档案", "记录到档案", "保存到档案",
+    "update my profile", "update profile",
+)
+PROFILE_QUERY_WORDS = (
+    "多少", "是什么", "有哪些", "怎么填", "怎么改", "帮我查", "查一下", "查询", "看看", "显示",
+    "吗", "？", "?", "能否", "能不能",
+)
+
+
+def _profile_signal(content: str) -> bool:
+    """是否在告诉助手自己的档案信息（而不是查询档案）。"""
+    text = (content or "").lower()
+    if any(k in text for k in PROFILE_UPDATE_VERBS):
+        return True
+    if any(k in text for k in ("记一下", "记下", "帮我记录", "帮我补充", "记录一下")):
+        if any(k in text for k in ("档案", "gpa", "绩点", "雅思", "托福", "语言成绩", "目标国家", "目标专业", "职业目标")):
+            return True
+    if any(k in text for k in PROFILE_QUERY_WORDS) and not any(
+        k in text for k in ("更新", "修改", "补全", "填写", "完善", "录入", "改成", "改为")
+    ):
+        return False
+    if re.search(r"(?:我|本人).{0,12}(?:gpa|绩点|均分|雅思|托福|德语|语言成绩).{0,8}(?:是|为|有|达到|考了|考到|[：:])\s*[0-9]", text):
+        return True
+    if re.search(r"(?:雅思|托福|德语|ielts|toefl).{0,5}[0-9]+(?:\.[0-9]+)?", text):
+        return True
+    if re.search(r"(?:gpa|绩点|均分).{0,6}[0-9]+(?:\.[0-9]+)?", text):
+        return True
+    if re.search(r"(?:目标国家|意向国家|留学国家|target country).{0,8}(?:是|为|改成|改为|[：:])", text):
+        return True
+    if re.search(r"(?:目标专业|意向专业|申请专业|target major).{0,8}(?:是|为|改成|改为|[：:])", text):
+        return True
+    if re.search(r"(?:我的|本人).{0,8}(?:本科专业|专业背景|学术背景|职业目标|目标院校)", text):
+        return True
+    if re.search(r"\bmy\s+(?:gpa|ielts|toefl|target country|target major)\b.{0,20}\b(?:is|are|:)\b", text):
+        return True
+    return False
+
+
 def classify_intent(content: str) -> str:
     text = (content or "").lower()
     raw = content or ""
+    # Dify 在执行投诉抽取前也使用此路由，明确退费诉求优先交给服务端核实。
+    if refund_service.level(raw) == "high":
+        return "business_support"
     if any(k in text for k in REFERRAL_KEYWORDS):
         return "referral"
     if any(k in text for k in LEAVE_KEYWORDS):
         return "leave_request"
     if any(k in text for k in FEEDBACK_KEYWORDS):
         return "feedback_submit"
+    if policy.declines_handover(raw):
+        return "handover_declined"
     if any(k in raw for k in HUMAN_HANDOVER_KEYWORDS):
         return "human_handover"
     if policy.urgent(raw):
@@ -230,6 +290,17 @@ def classify_intent(content: str) -> str:
         return "custom_reminder"
     if "提醒" in raw and any(k in raw for k in ["提醒我", "设置提醒", "设个提醒", "定个提醒", "安排提醒", "加个提醒", "提醒一下"]):
         return "custom_reminder"
+    if re.search(r"代写|代考|替我(?:写完|完成).{0,8}(论文|作业)", raw):
+        return "study_integrity"
+    if re.search(r"引用格式|参考文献格式|如何引用|怎么引用", raw):
+        return "citation_help"
+    if re.search(r"账单|缴费记录|付款明细|收费明细", raw):
+        return "fees_query"
+    # 仅整句分享/闲聊可命中，带查询或更新指令的句子继续按原业务分流。
+    if smalltalk.topic(raw):
+        return "smalltalk"
+    if _profile_signal(raw):
+        return "profile_info"
     if re.search("项目|学费|申请费用|申请材料|招生政策", raw) and not re.search("我的|进度|审核|推荐|报名|报考",raw):
         return "knowledge_query"
     if life_service.detect_policy_trigger(raw):
@@ -394,6 +465,7 @@ def _parse_exam_date(text: str) -> date | str | None:
 
 def _strip_time_expr(text: str) -> str:
     out = schedule.DURATION.sub("", schedule.normalize(text))
+    out = schedule.PAST_RELATIVE.sub("", out)
     out = re.sub("每个工作日|每工作日|工作日|每天|每日|天天", "", out)
     out = re.sub("(" + "|".join(schedule.ZONES) + ")时间", "", out)
     out = re.sub(r"(请|麻烦|帮我|帮忙|记得|到时候|到点|按时|不要忘记|别忘记|提醒我|提醒一下|提醒)", " ", out)
@@ -750,9 +822,9 @@ def _handle_custom_reminder_flow(db: Session, student: StudentInfo, flow: Studen
     title = _extract_reminder_title(text)
     if parsed:
         slots.update(parsed)
-    elif re.search(r"点|时间|今天|明天|后天|上午|下午|早上|晚上|工作日|每天|分钟|小时|\d[:：]", text):
+    elif schedule.PAST_RELATIVE.search(text) or re.search(r"点|时间|今天|明天|后天|上午|下午|早上|晚上|工作日|每天|分钟|小时|\d[:：]", text):
         slots = {"title": slots.get("title") or title}
-    if title and (parsed or not slots.get("title") or text.startswith("内容")):
+    if title and (not slots.get("title") or re.search(r"内容(?:是|为|：|:)|提醒我", text)):
         slots["title"] = title
     if not slots.get("remind_at") or not slots.get("title"):
         _update_flow(db,flow,slots=slots,stage="collect",replace=True)
@@ -1055,7 +1127,7 @@ def _life_reply(
             reply_parts.append(ds_reply["reply"])
         else:
             gap = _record_knowledge_gap(db, student, content, None, "life_knowledge_not_found")
-            reply_parts.append(GENTLE_CONFIRM_REPLY)
+            reply_parts.append(_gap_reply(gap))
             reply_parts.append(life_service.DISCLAIMER)
     data = {"country": country, "items": items[:6], "emergency": emg}
     if ds_reply:
@@ -1088,9 +1160,42 @@ def _referral_reply() -> dict[str, Any]:
     }
 
 
+def _pending_manual(db: Session, student_id: int, content: str) -> dict | None:
+    """仅合并近期同一学生重复的普通转接，保留新增说明和独立风险事件。"""
+    if len(content) > 500:
+        return None
+    db.scalar(select(StudentInfo.id).where(StudentInfo.id == student_id).with_for_update())
+    cutoff = db.scalar(select(func.now())) - timedelta(minutes=5)
+    row = db.scalar(select(StudentHumanHandover).where(
+        StudentHumanHandover.student_id == student_id, StudentHumanHandover.source_type == "manual",
+        StudentHumanHandover.status == "pending", StudentHumanHandover.create_time >= cutoff,
+    ).order_by(StudentHumanHandover.id.desc()).limit(1).with_for_update())
+    if not row:
+        return None
+
+    def normalize(text):
+        text = text.strip(" ，。！!,.")
+        return re.sub(r"^(?:麻烦|请|帮我|我要|我想)+(?=转人工$)", "", text)
+
+    if normalize(row.detail or "") == normalize(content):
+        return {"handover_id": row.id, "status": "pending", "duplicate": True, "notified": False}
+    return None
+
+
 def _handover_who(handover: dict[str, Any] | None) -> str:
     handover = handover or {}
-    if handover.get("notified") and handover.get("target_name"):
+    if handover.get("duplicate"):
+        return "已有转接请求待接单，本次未重复发送"
+    if handover.get("status") == "accepted":
+        return "工作人员已接单"
+    state = handover.get("dispatch_status")
+    if state == "simulation":
+        return "当前为演示环境，未真实通知工作人员，请直接联系负责顾问"
+    if state == "unassigned":
+        return "已登记，但未找到可接收的工作人员，请直接联系负责顾问"
+    if state in ("failed", "not_accepted"):
+        return "已登记，通知未成功，请直接联系负责顾问"
+    if handover.get("notified"):
         role = {"teacher": "负责老师", "consultant": "负责顾问", "manager": "管理员"}.get(
             handover.get("target_role"), "负责老师/顾问"
         )
@@ -1182,7 +1287,7 @@ def _record_knowledge_gap(
                 related_type="student_knowledge_gap",
                 related_id=row.id,
             )
-            notified = notification.get("send_status") == "sent"
+            notified = notification.get("send_status") == "sent" and not notification.get("is_mock")
     except Exception:  # noqa: BLE001
         logger.exception("通知老师确认知识缺口失败")
     return {"id": row.id, "duplicate": False, "notified": notified}
@@ -1312,15 +1417,89 @@ def _owned_session(db: Session, student_id: int, session_id: int) -> StudentChat
     return session
 
 
-def _help_without_dispatch(session_id: int | None, lang: str) -> dict[str, Any]:
+def _help_without_dispatch(session_id: int | None, lang: str, error: AuditError, *, crisis=False) -> dict[str, Any]:
+    reason = "audit_rejected" if error.http_status == 403 else "audit_unavailable"
+    if isinstance(error, AuditPending):
+        reason = "audit_pending"
+    logger.warning("handover blocked (%s)", reason)
+    support = ("谢谢你告诉我。你现在安全吗？请尽快找身边可信任的人陪你。"
+               "如果有紧急危险，请立即联系当地急救服务，不要等待系统回复。\n" if crisis else "")
     return {
         "session_id": session_id, "message_id": None, "intent": "human_handover",
         "intent_label": "人工求助", "language": lang,
-        "reply": "本次未能登记转接，尚未通知工作人员。请直接联系负责顾问或身边可信任的人。"
-                 "如果有紧急危险，请立即联系当地急救服务，不要等待系统回复。",
+        "reply": support + ("转接仍需审核，" if reason == "audit_pending" else "本次未能登记转接，")
+                 + "尚未通知工作人员。请直接联系负责顾问或老师。",
         "risk": {"triggered": True, "teacher_notified": False, "handover": None, "business_types": []},
         "suggestions": [], "resources": PSYCH_RESOURCES, "notice": AI_NOTICE,
-        "actions": [], "data": {"dispatch_status": "blocked"},
+        "actions": [], "data": {"dispatch_status": "blocked", "reason": reason},
+    }
+
+
+def _profile_info_reply(
+    db: Session,
+    user: AuthUser,
+    student: StudentInfo,
+    content: str,
+    *,
+    message_id: int | None = None,
+) -> dict[str, Any]:
+    fields = workflow_service.extract_profile_fields(content, user=f"qimei-student-{student.id}")
+    if fields is None:
+        return {
+            "reply": "档案信息抽取服务暂时不可用，请先到“申请中心 → 档案”手动更新；本次没有改动你的档案。",
+            "data": {"profile_update": {"available": False, "updated": [], "pending_confirmation": False}},
+            "actions": [],
+        }
+    row = db.scalar(select(StudentProfileDetail).where(StudentProfileDetail.student_id == student.id))
+    current = workspace_service.profile_to_dict(row)
+    updates, labels, skipped = workflow_service.profile_updates_from_fields(fields, content, current)
+    labels = list(dict.fromkeys(labels))
+    if not updates or not labels:
+        return {
+            "reply": (
+                "我没有从这句话里提取到可以写入档案的明确信息。你可以直接告诉我目标国家、目标专业、"
+                "GPA、语言成绩或学术背景，例如：“帮我更新档案：目标国家德国，GPA 3.7，雅思 7.0”。"
+            ),
+            "data": {
+                "profile_update": {
+                    "available": True, "updated": [], "pending_confirmation": False,
+                    "skipped_sensitive": skipped,
+                }
+            },
+            "actions": [],
+        }
+    if row is not None and all(current.get(key) == value for key, value in updates.items()):
+        return {
+            "reply": "你的数字档案里已经是这些信息，无需修改。",
+            "data": {
+                "profile_update": {
+                    "available": True, "updated": [], "pending_confirmation": False,
+                    "skipped_sensitive": skipped, "profile_id": row.id,
+                }
+            },
+            "actions": [],
+        }
+    created = row is None
+    before = {key: current.get(key) for key in updates}
+    if row is not None:
+        before["confirmed_by_student"] = current.get("confirmed_by_student")
+    saved = workspace_service.upsert_profile(db, user, student.id, updates)
+    detail = saved.get("detail") if isinstance(saved, dict) else {}
+    profile_id = detail.get("id") if isinstance(detail, dict) else None
+    reply = (
+        f"我已经根据你的描述更新了数字档案：{'、'.join(labels)}。"
+        "这些信息会先标记为待确认，请到“申请中心 → 档案”核对并点击确认。"
+    )
+    return {
+        "reply": reply,
+        "data": {
+            "profile_update": {
+                "available": True, "updated": labels, "pending_confirmation": True,
+                "skipped_sensitive": skipped, "profile_id": profile_id, "created": created,
+                "fields": updates, "before": before, "message_id": message_id,
+            }
+        },
+        "actions": [],
     }
 
 
@@ -1347,13 +1526,25 @@ def handle_chat(
         raise ApiError("会话已关闭，请新建会话", code=4001, http_status=409)
     if client_ip:
         ip_country = life_service.resolve_ip_country(client_ip, student.abroad_country)
-    lang = language_service.resolve_language(student, language or (session.preferred_language if session else None))
+    requested_language = language if language is not None else (session.preferred_language if session else None)
+    auto_language = language_service.is_auto_language(requested_language)
+    lang = language_service.resolve_language(student, requested_language)
+    if auto_language:
+        # 未指定语言时优先识别学生本次输入，其次按学生所在国家，最后保持中文
+        detected = language_service.detect_language(original_content)
+        if detected:
+            lang = detected
+        elif getattr(student, "abroad_country", None):
+            lang = language_service.language_for_country(student.abroad_country)
     # 非中文输入先归一为中文，复用既有意图识别/情绪识别/工具与知识库逻辑
     content = language_service.normalize_input(original_content, lang)
+    # 保留原始消息，只对明确纠正的查询去掉已否定的考务主题。
+    content = re.sub(r"^不是(?:查)?(?:考试|考务)[，, ]+(?=(?:我是|我)?(?:想|要)?查(?:申请)?进度)", "", content)
     intent = classify_intent(content)
     tool = agent_tools_service.detect_tool(content)
     # 纯院校/国家知识查询（无情绪信号、非工具调用）直接走知识库检索，避免先输出情绪问候
-    emergency = policy.urgent(content)
+    peer_help = policy.peer_emergency(content)
+    emergency = policy.urgent(content) or peer_help
     resources = [policy.emergency(content)]
     if tool is None and intent == "emotion_chat" and not emergency and not any(k in content for k in MOOD_SIGNAL_KEYWORDS):
         try:
@@ -1368,7 +1559,7 @@ def handle_chat(
         db.add(session)
         db.flush()
 
-    session.preferred_language = lang
+    session.preferred_language = "auto" if auto_language else lang
     user_msg = StudentChatMessage(
         session_id=session.id, student_id=student.id, role="user", content=original_content, intent_code=intent
     )
@@ -1376,6 +1567,17 @@ def handle_chat(
     db.flush()
 
     analysis = analyze_emotion(content, db=db)
+    refund_level = refund_service.level(content)
+    refund_turn = (refund_service.continuation(db, session, user_msg, content.strip())
+                   if not refund_level and not emergency and not tool and intent in ("smalltalk", "emotion_chat", "upselling")
+                   else None)
+    if refund_turn:
+        refund_level = {"declined": "normal", "reason": "medium"}.get(refund_turn, "high")
+    if emergency and refund_level and analysis["risk_level"] != "high":
+        # 先响应本轮求救，不把紧急求助当退款转接处理。
+        refund_level = "normal"
+    if refund_level and not emergency and intent not in ("handover_declined", "human_handover", "feedback_submit"):
+        intent = "business_support"
     care = (analysis["risk_level"] == "high" or bool(analysis.get("is_crisis"))
             or (intent == "emotion_chat" and not tool and not emergency
                 and any(k in policy.risk_text(content) for k in MOOD_SIGNAL_KEYWORDS)))
@@ -1383,12 +1585,19 @@ def handle_chat(
         psych_service.add_record(db, student.id, content, analysis, source="chat",
                                  session_id=session.id, message_id=user_msg.id)
     try:
-        high = psych_service.process_high_risk(db, student, content, analysis, operator_id=user.id)
-    except AuditError:
+        high = psych_service.process_high_risk(db, student, content, analysis, operator_id=user.id,
+                                               refund_level=refund_level, status_only=refund_turn == "status")
+    except AuditError as exc:
         db.rollback()
         if analysis.get("risk_level") != "high" and not analysis.get("is_crisis"):
+            if refund_level == "high":
+                failed = _help_without_dispatch(session_id, lang, exc)
+                failed["risk"].update(business_types=["refund"], refund_level="high")
+                failed.update(intent="business_support", intent_label="退费诉求", resources=[], notice="")
+                failed["reply"] = "退费诉求" + failed["reply"] + "本次未提交退款申请。"
+                return failed
             raise
-        return _help_without_dispatch(session_id, lang)
+        return _help_without_dispatch(session_id, lang, exc, crisis=True)
     if care:
         psych_service.update_profile(db, student.id, analysis, force_high=analysis["risk_level"] == "high")
     else:
@@ -1403,9 +1612,19 @@ def handle_chat(
 
     flow = _active_flow(db, student.id, session.id)
     command = content.strip(" 。！")
+    # 已经在考务问答中时，“好的 / 不对”和“谢谢”有明确的流程含义。
+    if flow and flow.flow_type == "academic_query" and intent == "smalltalk":
+        if ((flow.stage == "confirm" and command in ("好的", "是的", "没错", "嗯", "对呀", "对啊", "不对", "不是"))
+                or (flow.stage == "ask_more" and command == "谢谢")):
+            intent = "academic_query"
     clauses = {part.strip() for part in re.split(r"[，,。；;！!\n]", content)}
     stop = bool(clauses & {"取消操作", "取消", "停止", "放弃", "放弃全部"})
+    if flow and flow.flow_type == "custom_reminder" and re.fullmatch(
+        r"(?:不用提醒了[，, ]*)?(?:取消吧|取消并退出|不用提醒了)|不取消[，, ]*保留原事项", command
+    ):
+        stop = True
     unsubscribe = bool(clauses & {"退订", "取消推荐", "不要营销", "停止推荐", "不再联系我"})
+    unsubscribe = unsubscribe or policy.refuses_promotions(clauses)
     had_requests = bool(flow)
     queued = db.scalar(select(StudentChatFlow).where(
         StudentChatFlow.student_id == student.id, StudentChatFlow.session_id == session.id,
@@ -1427,7 +1646,9 @@ def handle_chat(
 
     # 明确的“新意图”应打断旧的槽位流程，避免用户切换话题后被困在旧流程中
     if flow is not None:
-        force_new = intent in ("human_handover", "referral", "leave_request", "feedback_submit")
+        force_new = intent in ("human_handover", "referral", "leave_request", "feedback_submit",
+                               "profile_info", "handover_declined", "fees_query", "study_integrity",
+                               "citation_help")
         if flow.flow_type != intent and intent in (
             "progress_query", "overseas_life", "upselling", "exam_apply", "custom_reminder", "life_interest"
         ):
@@ -1450,6 +1671,18 @@ def handle_chat(
         if flow is not None:
             _close_flow(db, flow, "interrupted")
         reply_text = _high_risk_reply(analysis, high)
+        if high.get("business_risks") == ["refund"] and not care and not emergency:
+            intent = "business_support"
+            handover = high.get("handover") or {}
+            receipt = _handover_who(handover)
+            if handover.get("status") != "accepted":
+                if handover.get("dispatch_status") == "accepted":
+                    receipt = "通知中心已受理，尚未确认送达或接单"
+                elif handover.get("dispatch_status") == "simulation":
+                    role = {"consultant": "顾问", "teacher": "老师", "manager": "负责人"}.get(
+                        handover.get("target_role"), "工作人员")
+                    receipt = f"已分配给{role}。当前为演示环境，未真实通知，请直接联系负责顾问"
+            reply_text = f"退费诉求已登记，{receipt}。这一步不会提交退款申请。"
         data = {"handover": high.get("handover")}
         if care or emergency:
             reply_text += "\n" + resources[0]["desc"]
@@ -1459,8 +1692,14 @@ def handle_chat(
         if flow is not None:
             _close_flow(db, flow, "interrupted")
         intent = "emergency"
+        if peer_help:
+            resources = [{"name": "当地紧急服务", "desc": (
+                "对方现在安全吗？如有眼前危险，请立即联系对方所在地的当地紧急服务，不要等待在线回复。"
+                "在确保自身安全的前提下陪伴对方，或请附近可信任的人到场。"
+                "认真倾听，帮助对方尽快联系学校心理咨询中心或当地专业人员。"
+            )}]
         reply_text = resources[0]["desc"]
-        data = {"resources": resources}
+        data = {"resources": resources, "peer_help": peer_help}
     elif unsubscribe:
         if flow is not None:
             _close_flow(db, flow, "cancelled")
@@ -1473,6 +1712,30 @@ def handle_chat(
                       else "当前没有进行中的操作。如需停止已设置的提醒，请说“取消提醒”。")
         data = {"submitted": False, "had_requests": had_requests}
         intent = "cancel"
+    elif refund_level and intent == "business_support" and not care:
+        if refund_turn == "declined":
+            reply_text = "好的，这次不转接，也没有提交退款申请。"
+        elif refund_turn == "status":
+            reply_text = "当前没有匹配的待跟进退费诉求。需要重新联系顾问时，请说“我要退费”。"
+        elif refund_level == "medium":
+            intro = ("谢谢你告诉我原因。" if refund_turn == "reason" else
+                     "退费条件要结合合同条款和服务进度核实。方便说说为什么考虑退费吗？")
+            reply_text = (intro + "需要我请顾问联系你吗？"
+                          + ("回复“是的”或“确定”即可转接，也可以说“不用了”。"
+                             if settings.memory_enabled and not policy.no_memory(original_content)
+                             else "需要转接时，请说“我要退费”。"))
+        else:
+            reply_text = ("退费资格、金额及到账时间需核对合同约定和服务进度。"
+                          "如需办理，请说“我要退费”。本次未转接，也未提交申请。")
+        data = {"submitted": False}
+    elif (intent == "emotion_chat" and not care and not tool and not flow and not queued
+          and settings.memory_enabled and (choice := smalltalk.game_choice(db, session, user_msg, content))):
+        intent, reply_text = "smalltalk", choice
+    elif intent == "smalltalk" and not care and not tool:
+        # 不把寒暄当作当前报名、提醒或待选任务的输入，也不推进或取消流程。
+        kind = smalltalk.topic(content)
+        reply_text = smalltalk.reply(db, session, user_msg, content, kind,
+                                     use_history=settings.memory_enabled)
     elif content.strip(" 。！") in ("我的提醒","查看我的提醒","我的报考","查看我的报考"):
         if flow:
             _close_flow(db,flow,"superseded")
@@ -1484,6 +1747,19 @@ def handle_chat(
             reply_text = "\n".join(f"#{r['id']} {r['exam_name']} {r['status_label']}（正式报名以考点为准）" for r in items) or "暂无报考登记。"
         data = {"items": items}
         intent = "academic_query"
+    elif flow is None and command in ("确认设置", "确认取消"):
+        reply_text = "当前没有待确认的提醒操作，本次未作更改。可以发送“我的提醒”核对。"
+        data = {"submitted": False}
+        intent = "custom_reminder"
+    elif intent == "handover_declined":
+        reply_text = "好的，本次未发起人工转接。你可以继续在这里提问。"
+        data = {"submitted": False}
+    elif intent == "fees_query":
+        reply_text = "打开「透明收费」查看本人账单和缴费记录。如有疑问，请向负责顾问核对。"
+    elif intent == "study_integrity":
+        reply_text = "我不能代写、代考或替你提交作业。可以一起拆解题目、讨论你拟的提纲，或用独立示例练习引用。请先核对课程的学术诚信要求。"
+    elif intent == "citation_help":
+        reply_text = "先确认课程指定的引用格式。选一篇读过的文章，分别练习直接引用和用自己的话转述，给两处都标上来源。再对照学校图书馆的示例，逐项核对作者、年份、页码和文末参考文献。"
     elif intent == "business_support":
         reply_text = "如需了解退费或学籍变更，请先核对合同和办理条件，再联系负责顾问确认材料和流程。本次没有提交申请。"
         data = {"submitted": False}
@@ -1522,6 +1798,11 @@ def handle_chat(
         intent = "memory_save"
         intent_label_override = "记忆保存"
         actions = []
+    elif intent == "emotion_chat" and not care and re.search(
+        r"我(?:没有|没想过|不打算)(?:自杀|自残|轻生|伤害自己)", content
+    ):
+        reply_text = ("听起来你最近有些累。" if "累" in content else "谢谢你告诉我。")
+        reply_text += "你现在安全吗？如果愿意，可以说说最近发生了什么，也可以联系学校心理咨询中心。"
     elif memory_service.is_recall_query(content):
         reply_text = memory_service.recall_reply(db, student.id, session.id, content)
         intent = "memory_recall"
@@ -1589,8 +1870,18 @@ def handle_chat(
         data = {"queries": {key: part.get("data", {}) for key, part in parts.items()}}
         reply_text = "\n\n".join(part["reply"] for part in parts.values())
         actions = [action for part in parts.values() for action in part.get("actions", [])]
-    elif tool and intent not in ("custom_reminder","academic_query","exam_apply","progress_query") and not (flow and flow.flow_type == "custom_reminder"):
-        res = agent_tools_service.handle(db, student, content, tool)
+    elif tool and intent not in ("human_handover","custom_reminder","academic_query","exam_apply","progress_query") and not (flow and flow.flow_type == "custom_reminder"):
+        follow_calc = agent_tools_service.continuation(content) if tool == "calc" else None
+        if follow_calc:
+            previous = db.scalar(select(StudentChatMessage).where(
+                StudentChatMessage.student_id == student.id, StudentChatMessage.session_id == session.id,
+                StudentChatMessage.id < user_msg.id,
+            ).order_by(StudentChatMessage.id.desc()).limit(1))
+            prior = (previous.content if previous and previous.role == "assistant"
+                     and previous.intent_code == "agent_calc" else "")
+            res = agent_tools_service.continue_calculation(prior, *follow_calc)
+        else:
+            res = agent_tools_service.handle(db, student, content, tool)
         reply_text = res["reply"]
         data = res.get("data", {})
         intent = "agent_" + tool
@@ -1611,17 +1902,22 @@ def handle_chat(
         reply_text = "请通过机构的正式请假渠道提交，入口不明确时请联系顾问。本次未提交请假。"
         data = {"submitted": False}
     elif intent == "feedback_submit":
-        reply_text = "请通过机构的正式投诉渠道反馈，或联系负责人。本次未代为提交。"
-        data = {"submitted": False}
+        res = complaint_service.submit_from_chat(
+            db, student, content=content, session_id=session.id, message_id=user_msg.id,
+        )
+        reply_text, data, actions = res["reply"], res.get("data", {}), res.get("actions", [])
+    elif intent == "profile_info":
+        res = _profile_info_reply(db, user, student, content, message_id=user_msg.id)
+        reply_text, data, actions = res["reply"], res.get("data", {}), res.get("actions", [])
     elif intent == "human_handover":
         try:
-            handover = psych_service.open_handover(
+            handover = _pending_manual(db, student.id, content) or psych_service.open_handover(
                 db, student, source_type="manual", reason="学生主动要求转接人工",
                 detail=content[:500], operator_id=user.id,
             )
-        except AuditError:
+        except AuditError as exc:
             db.rollback()
-            return _help_without_dispatch(session_id, lang)
+            return _help_without_dispatch(session_id, lang, exc)
         reply_text = _handover_who(handover) + "。"
         data = {"handover": handover}
         actions = []
@@ -1682,7 +1978,7 @@ def handle_chat(
                 data = {"deepseek": ds_reply}
             else:
                 gap = _record_knowledge_gap(db, student, content, session.id, "knowledge_not_found")
-                reply_text = GENTLE_CONFIRM_REPLY
+                reply_text = _gap_reply(gap)
                 data = {"knowledge_gap_id": gap["id"]}
         actions = []
     else:
@@ -1696,7 +1992,7 @@ def handle_chat(
             # 关键事实问题转老师温柔确认，其余问题交给 DeepSeek-V4.1-Flash 回答
             if _is_fact_question(content):
                 gap = _record_knowledge_gap(db, student, content, session.id, "unmatched_question")
-                reply_text = GENTLE_CONFIRM_REPLY
+                reply_text = _gap_reply(gap)
                 data = {"knowledge_gap_id": gap["id"]}
                 intent_label_override = "老师确认"
                 fact_handled = True
@@ -1722,13 +2018,24 @@ def handle_chat(
                     + "\n".join(f"· {s}" for s in analysis["suggestions"][:3])
                     + "\n如果你愿意，也可以继续跟我说说发生了什么。"
                 )
+            elif "不太开心" in content:
+                fallback = "听起来今天有些不顺心。愿意聊聊发生了什么吗？"
+            elif any(k in content for k in ("压力很大", "压力太大", "睡不好")):
+                fallback = ("听起来这段时间很辛苦。今晚可以先写下最担心的一件事，给明天留一个能完成的小目标。"
+                            "如果压力或睡眠问题持续影响生活，建议联系学校心理咨询中心或校医。你愿意聊聊最困扰你的部分吗？")
             else:
                 fallback = (
                     "我在听，也谢谢你和我说这些。"
                     + ("看到你状态不错，继续保持～" if analysis["emotion_tag"] in ("积极", "平稳") else "")
                     + "如果有什么具体困扰（比如考试、进度、想家），也可以直接问我；想和老师聊聊可以随时预约学校心理老师。"
                 )
-            reply_text = fallback if care else "暂时没有可核实的答案。请补充你想查询的具体事项，或选择转人工。"
+            if care:
+                reply_text = fallback
+            elif (intent == "emotion_chat" and not _is_fact_question(content)
+                  and not re.search(r"谁|哪|为何|为什么|多少|几[个点时天月年]|什么|吗|怎么|如何|是否|能否|请问|帮我|查询|[?？]", content)):
+                reply_text = "我在听，愿意再说说刚才的事吗？"
+            else:
+                reply_text = "暂时没有可核实的答案。请补充你想查询的具体事项，或选择转人工。"
             if analysis["risk_level"] == "high":
                 reply_text = _high_risk_reply(analysis, high) + (
                     "\n\n请记住：AI 不能替代专业心理咨询或医疗诊断；如你有立即的生命危险，请拨打 110/120 或前往最近医院急诊。"
@@ -1781,6 +2088,7 @@ def handle_chat(
         "exam_apply": "academic",
         "custom_reminder": "academic",
         "progress_query": "progress",
+        "fees_query": "fees",
         "overseas_life": "life",
         "life_interest": "life",
         "upselling": "upsell",
@@ -1792,7 +2100,8 @@ def handle_chat(
         url = action.get("url") or ""
         if url.startswith("/qimei/student/"):
             action["url"] = "/qimei/?view=" + url.rsplit("/", 1)[-1]
-    if _should_attach_link(intent, content, reply_text):
+    life_gap = intent == "overseas_life" and data.get("knowledge_gap_id")
+    if intent == "fees_query" or life_gap or _should_attach_link(intent, content, reply_text):
         if page_view:
             page_url = f"/qimei/?view={page_view}"
             if not any(a.get("url") == page_url for a in actions):
@@ -1825,10 +2134,15 @@ def handle_chat(
         if not _active_flow(db, student.id, session.id):
             reply_text += "\n还有未办理事项，回复“继续下一项”可预览，或回复“放弃全部”。"
     reply_text = _soften_reply(reply_text)
-    reply_text = language_service.format_reply(reply_text, lang)
+    if intent != "progress_query" and not peer_help:
+        reply_text = language_service.format_reply(reply_text, lang)
     reply_language = "zh"
     if not high.get("triggered") and not queued:
         reply_text, reply_language = language_service.local_result(intent, lang, data, reply_text)
+    # 最终输出前统一翻译为学生所选语言，避免出现中文/英文/混合语言回复
+    if lang != "zh" and reply_language != lang and settings.translation_enabled:
+        reply_text = language_service.translate_final_reply(reply_text, lang)
+        reply_language = lang
 
     # 界面文案本地化（动作标签、提示、建议），失败时保留中文
     notice_text = AI_NOTICE
@@ -1860,8 +2174,17 @@ def handle_chat(
     assistant_msg = StudentChatMessage(
         session_id=session.id, student_id=student.id, role="assistant", content=reply_text, intent_code=intent
     )
-    memory_private = bool(care or emergency or high.get("triggered") or intent == "human_handover")
+    memory_private = bool(
+        care or emergency or high.get("triggered") or refund_level is not None
+        or intent in ("human_handover", "handover_declined", "feedback_submit", "profile_info")
+    )
     user_msg.intent_code = intent
+    if (settings.memory_enabled and not policy.no_memory(original_content)
+            and not care and not emergency and intent == "business_support"):
+        if refund_level == "medium" and not high.get("triggered"):
+            assistant_msg.intent_code = "refund_prompt"
+        elif refund_level == "high" and high.get("handover"):
+            assistant_msg.intent_code = "refund_open"
     if memory_private or policy.no_memory(original_content) or not settings.memory_enabled or (
         isinstance(data, dict) and (data.get("pending_requests") or data.get("remaining_requests"))
     ):
@@ -1879,8 +2202,8 @@ def handle_chat(
         session_id=session.id,
         content=content,
         source_message_id=user_msg.id,
-        allow_memory=not memory_private and intent != "memory_save",
-        allow_summary=not memory_private,
+        allow_memory=not memory_private and intent not in ("memory_save", "smalltalk"),
+        allow_summary=not memory_private and intent != "smalltalk",
     )
 
     # 心理支持类附加内容只在情绪关怀/转人工/高危场景返回，避免工具、学业、进度等回答被无关内容打扰
@@ -1898,6 +2221,7 @@ def handle_chat(
         "risk": {
             "triggered": bool(high.get("triggered")),
             "business_types": high.get("business_risks", []),
+            **({"refund_level": refund_level} if refund_level else {}),
             "teacher_notified": bool(high.get("notified")),
             "handover": high.get("handover"),
         },

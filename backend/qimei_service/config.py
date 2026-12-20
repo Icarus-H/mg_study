@@ -80,6 +80,7 @@ class Settings:
     audit_system_operator_id = _env("QIMEI_AUDIT_SYSTEM_OPERATOR_ID", "").strip()
     forum_moderation_ready = _env_bool("QIMEI_FORUM_MODERATION_READY", False)
     lvqing_base_url = _env("LVQING_BASE_URL", "http://127.0.0.1:8003").rstrip("/")
+    wenhao_notify_key = _env("QIMEI_WENHAO_NOTIFY_KEY", "").strip()
     wenhao_base_url = _env("WENHAO_BASE_URL", "http://127.0.0.1:8004").rstrip("/")
     junjie_base_url = _env("JUNJIE_BASE_URL", "http://127.0.0.1:8005").rstrip("/")
     zenan_base_url = _env("ZENAN_BASE_URL", "http://127.0.0.1:8002").rstrip("/")
@@ -113,6 +114,17 @@ class Settings:
     shared_auth_enabled = _env_bool("QIMEI_SHARED_AUTH_ENABLED", True)
     dify_demo_enabled = _env_bool("QIMEI_DIFY_DEMO_ENABLED", False)
     dify_api_key = _env("QIMEI_DIFY_KEY", "").strip()
+    # --- Dify 通用工作流：M4-03 投诉摘要、EX-02 数字档案信息抽取 ---
+    workflow_ssl_verify = _env_bool("QIMEI_WORKFLOW_SSL_VERIFY", True)
+    m403_enabled = _env_bool("QIMEI_M403_ENABLED", False)
+    m403_base_url = _env("QIMEI_M403_BASE_URL", "").strip().rstrip("/")
+    m403_api_key = _env("QIMEI_M403_API_KEY", "").strip()
+    m403_timeout = float(_env("QIMEI_M403_TIMEOUT", "20"))
+    ex02_enabled = _env_bool("QIMEI_EX02_ENABLED", False)
+    ex02_base_url = _env("QIMEI_EX02_BASE_URL", "").strip().rstrip("/")
+    ex02_api_key = _env("QIMEI_EX02_API_KEY", "").strip()
+    ex02_timeout = float(_env("QIMEI_EX02_TIMEOUT", "20"))
+    ex02_min_confidence = float(_env("QIMEI_EX02_MIN_CONFIDENCE", "0.7"))
 
     # --- 业务配置 ---
     auto_migrate = _env_bool("QIMEI_AUTO_MIGRATE", True)

@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any
 from urllib import error as urlerror
 from urllib import request as urlrequest
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -40,6 +41,13 @@ def _post_json(url: str, payload: dict[str, Any]) -> dict[str, Any]:
         headers={"Content-Type": "application/json; charset=utf-8"},
         method="POST",
     )
+    if settings.wenhao_notify_key and url == settings.wenhao_base_url.rstrip("/") + "/api/wenhao/notify/send":
+        endpoint = urlsplit(url)
+        if (endpoint.username is not None or endpoint.password is not None or not endpoint.hostname
+                or endpoint.query or endpoint.fragment or endpoint.scheme not in ("http", "https")
+                or (endpoint.scheme == "http" and endpoint.hostname not in ("localhost", "127.0.0.1", "::1"))):
+            raise ValueError("通知凭据只允许用于本机或 HTTPS 通知地址")
+        req.add_unredirected_header("X-Service-Key", settings.wenhao_notify_key)
     try:
         with urlrequest.urlopen(req, timeout=settings.http_timeout) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
@@ -82,6 +90,10 @@ class AuditError(ApiError):
     """调用方可据此保留紧急求助入口，不能绕过审计写库。"""
 
 
+class AuditPending(AuditError):
+    """人工复核尚无放行结论。"""
+
+
 def audit_check(
     operator_id: int | str,
     target_table: str,
@@ -119,6 +131,8 @@ def audit_check(
         )
         if isinstance(result, dict) and result.get("code") == 4003:
             denial = _receipt(result, expected_code=4003)
+            if denial.get("audit_status") == "pending" and _valid_id(denial.get("audit_log_id")):
+                return {"audit_status": "pending"}
             if denial.get("audit_status") == "rejected":
                 return {"audit_status": "rejected", "audit_reason": "操作未通过审计校验"}
             raise ValueError("审计未放行")
@@ -144,6 +158,8 @@ def audit_write_or_raise(
     action_type: str = "db_write",
 ) -> dict[str, Any]:
     res = audit_check(operator_id, target_table, primary_model, payload, action_type=action_type)
+    if res.get("audit_status") == "pending":
+        raise AuditPending("审计待人工复核，写入已拦截", code=4003, http_status=403)
     if res.get("audit_status") != "approved":
         raise AuditError(
             res.get("audit_reason") or "操作未通过审计校验",
@@ -379,6 +395,7 @@ def notify_send(
     related_type: str | None = None,
     related_id: int | None = None,
     track_acceptance: bool = False,
+    urgent: bool = False,
 ) -> dict[str, Any]:
     from services.student_events import link
     target_url = link(db, target_url, related_type, notification_type, related_id)
@@ -400,7 +417,30 @@ def notify_send(
         status = "sent"
     else:
         try:
-            data = _receipt(_post_json(settings.wenhao_base_url.rstrip("/") + "/api/wenhao/notify/send", body))
+            # 通知中心仅接受站内路径。原始定位参数留在本模块，跨服务按关联类型和编号定位。
+            target = (target_url or "/qimei/").partition("?")[0]
+            if not re.fullmatch(r"/[a-zA-Z0-9_/-]*(?:#[a-zA-Z0-9_/-]+)?", target) or "//" in target:
+                target = "/qimei/"
+            request_body = {**body, "target_url": target}
+            if urgent:
+                request_body["priority"] = "urgent"
+                request_body["notification_type"] = "psych_alert"
+            elif notification_type == "refund_alert":
+                request_body["priority"] = "high"
+            if related_type == "student_human_handover" and related_id:
+                request_body["idempotency_key"] = f"qimei:{notification_type}:{related_id}:{user_id}"
+            data = _receipt(_post_json(settings.wenhao_base_url.rstrip("/") + "/api/wenhao/notify/send", request_body))
+            if "deliveries" in data:
+                deliveries = data["deliveries"]
+                if (not isinstance(deliveries, list) or len(deliveries) != len(set(channels))
+                        or not all(isinstance(d, dict) and d.get("mock") is False
+                                   and _valid_id(d.get("log_id")) and d.get("send_status") == data.get("send_status")
+                                   for d in deliveries)
+                        or {d.get("channel") for d in deliveries} != set(channels)
+                        or data.get("log_id") != deliveries[0]["log_id"]):
+                    raise ValueError("通知中心渠道回执不一致")
+                if data.get("send_status") == "pending":
+                    data = {**data, "send_status": "accepted"}
             count = data.get("retry_count")
             status = _notification_status(data)
             if not track_acceptance:
@@ -414,7 +454,16 @@ def notify_send(
             if _valid_id(data.get("log_id")):
                 log_id = data["log_id"]
         except Exception as exc:
-            logger.warning("通知结果待核实 (%s)", type(exc).__name__)
+            # 通知中心在入队前校验服务凭据。仅明确的本接口 401 能判为未受理。
+            cause = exc.__cause__
+            if ((urgent or notification_type == "refund_alert") and track_acceptance
+                    and isinstance(cause, urlerror.HTTPError)
+                    and cause.code == 401
+                    and cause.filename == settings.wenhao_base_url.rstrip("/") + "/api/wenhao/notify/send"):
+                status = "not_accepted"
+                logger.warning("站内通知未受理，请核对通知服务凭据")
+            else:
+                logger.warning("通知结果待核实 (%s)", type(exc).__name__)
 
     if status == "sent" and not mock:
         # 仅复用同一中心回执，不能把另一接收人/业务对象的回执算入本次。

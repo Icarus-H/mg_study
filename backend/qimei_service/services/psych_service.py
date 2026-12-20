@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from clients import audit_write_or_raise, llm_invoke, notify_send
+from clients import AuditError, audit_write_or_raise, llm_invoke, notify_send
 from config import settings
 from deps import AuthUser, can_access_student, require_own_student
 from exceptions import ApiError
@@ -28,6 +28,7 @@ from models import (
     WellbeingContent,
 )
 from services import assistant_policy as policy
+from services import refund_service
 from utils import now, today
 
 logger = logging.getLogger("qimei.psych")
@@ -119,12 +120,18 @@ def build_suggestions(tag: str, risk: str) -> list[str]:
     return common
 
 
-def detect_business_risks(content: str) -> list[dict[str, Any]]:
+def detect_business_risks(content: str, *, refund_level=None) -> list[dict[str, Any]]:
     text = content or ""
     hits: list[dict[str, Any]] = []
     for risk_type, rule in BUSINESS_RISK_RULES.items():
-        matched = [k for k in rule["keywords"] if k in text]
-        if matched and policy.business_request(text, matched):
+        subject = text.replace("退学费", "退款") if risk_type == "dropout" else text
+        matched = [k for k in rule["keywords"] if k in subject]
+        personal = bool(matched and policy.business_request(subject, matched))
+        if risk_type == "refund":
+            decision = refund_level or refund_service.level(text)
+            if decision:
+                personal = decision == "high"
+        if personal:
             reason = f"学生提出{rule['label']}相关诉求，请核实。"
             hits.append(
                 {
@@ -239,6 +246,20 @@ def _pending_psych_alert(db: Session, student_id: int, prefix: str) -> StudentPs
     return None
 
 
+def _crisis_insert_evidence(student: StudentInfo, operator_id: int | str, table: str, **fields) -> dict:
+    """仅提交拟新增记录的必要事实。新记录尚无主键，自动触发也不等于本人确认。"""
+    return {
+        "student_id": student.id,
+        "scope": {"table": table, "action": "insert", "max_rows": 1, "student_id": student.id},
+        "permission_check": {
+            "operator_is_student_owner": type(operator_id) is int and operator_id == student.user_id,
+        },
+        "confirmation": {"confirmed": False, "source": "automated_risk_detection"},
+        "before": None,
+        "after": {"status": "pending", **fields},
+    }
+
+
 def create_psych_alert_if_needed(
     db: Session,
     student: StudentInfo,
@@ -255,7 +276,7 @@ def create_psych_alert_if_needed(
         operator_id,
         "student_psych_alert",
         "StudentPsychAlert",
-        {"student_id": student.id, "reason": reason, "risk_level": risk_level},
+        _crisis_insert_evidence(student, operator_id, "student_psych_alert", risk_level=risk_level),
     )
     alert = StudentPsychAlert(
         student_id=student.id,
@@ -349,6 +370,80 @@ def notify_teacher_of_high_risk(
     return res
 
 
+def _dispatch_support(db, row):
+    refund = refund_service.alert_id(row) is not None
+    return notify_send(
+        db, user_id=row.handover_user_id, notification_type="refund_alert" if refund else "human_handover",
+        title="有高优先级服务诉求待接单" if refund else "有新的学生服务请求",
+        content="请登录受控工作区，核实并接单。",
+        target_url=f"/qimei/?view=risk&handover_id={row.id}", channels=["system"],
+        related_type="student_human_handover", related_id=row.id, track_acceptance=True,
+        urgent=row.source_type == "psych_crisis",
+    )
+
+
+def _notify_student_started(db, student, handover_id, role, target_name):
+    """仅当本次工作人员通知真实发送成功时调用，读取历史回执时不补发。"""
+    try:
+        notify_send(
+            db, user_id=student.user_id, notification_type="human_handover_started",
+            title="已为你转接人工支持",
+            content=(
+                f"已向{'负责老师' if role == 'teacher' else '负责顾问/老师'}"
+                f"（{target_name or '工作人员'}）发送通知，尚未确认接单。"
+                "如有紧急危险，请立即联系当地紧急服务。"
+            ),
+            target_url="/qimei/?view=chat", channels=["system"],
+            related_type="student_human_handover", related_id=handover_id,
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("notify student handover failed")
+
+
+def _pending_support(db, student, alert, operator_id):
+    """仅重试中心明确未受理的原单，超时、结果不明和已接单均不重发。"""
+    row = db.scalar(select(StudentHumanHandover).where(
+        StudentHumanHandover.student_id == student.id,
+        StudentHumanHandover.source_type == "psych_crisis",
+        StudentHumanHandover.reason.startswith(alert.trigger_reason, autoescape=True),
+    ).order_by(StudentHumanHandover.id.desc()).limit(1).with_for_update()
+        .execution_options(populate_existing=True))
+    if row is None or row.create_time < alert.create_time:
+        return None
+    if row.status == "closed":
+        # 转接已结束不代表预警已结案。新的高危消息需要重新审计并派发新单。
+        return {"status": "closed", "notified": False}
+    receipt = db.scalar(select(StudentNotifyOutbox).where(
+        StudentNotifyOutbox.notification_type == "human_handover",
+        StudentNotifyOutbox.related_type == "student_human_handover",
+        StudentNotifyOutbox.related_id == row.id,
+        StudentNotifyOutbox.user_id == row.handover_user_id,
+    ).order_by(StudentNotifyOutbox.id.desc()).limit(1).with_for_update())
+    state = "unassigned" if row.handover_user_id is None else "unknown"
+    if receipt:
+        state = "simulation" if receipt.is_mock else receipt.status
+    if row.status == "pending" and state in ("not_accepted", "unassigned") and not settings.mock_base_services:
+        target, role = resolve_handover_target(db, student)
+        if target is not None and row.handover_user_id in (None, target.id):
+            try:
+                audit_write_or_raise(operator_id, "student_human_handover", "StudentHumanHandover",
+                                     {"handover_id": row.id, "handover_user_id": target.id,
+                                      "source_type": "psych_crisis", "action": "retry_notification"})
+            except AuditError:
+                logger.warning("handover retry blocked by audit")
+            else:
+                row.handover_user_id, row.handover_role = target.id, role
+                alert.handover_user_id, alert.handover_role = target.id, role
+                alert.teacher_id, alert.handover_at = target.id, now()
+                db.flush()
+                sent = _dispatch_support(db, row)
+                state = "simulation" if sent.get("is_mock") else sent["send_status"]
+                if state == "sent":
+                    _notify_student_started(db, student, row.id, role, target.real_name)
+    return {"handover_id": row.id, "status": row.status, "dispatch_status": state,
+            "target_role": row.handover_role, "notified": state == "sent"}
+
+
 def process_high_risk(
     db: Session,
     student: StudentInfo,
@@ -356,9 +451,11 @@ def process_high_risk(
     analysis: dict[str, Any],
     *,
     operator_id: int | str,
+    refund_level=None,
+    status_only=False,
 ) -> dict[str, Any]:
     """按聊天内容触发心理/业务高危预警，返回触发详情（含是否新建）。"""
-    business_risks = detect_business_risks(content)
+    business_risks = detect_business_risks(content, refund_level=refund_level)
     result: dict[str, Any] = {
         "business_risks": [r["risk_type"] for r in business_risks],
         "psych_alert_id": None,
@@ -385,6 +482,13 @@ def process_high_risk(
                 f"{primary_prefix}：学生情绪评分 {analysis['emotion_score']} 分"
                 f"（{analysis['emotion_tag']}·{analysis.get('emotion_degree') or '重度'}），触发高危预警"
             )
+
+    if (not primary_prefix and len(business_risks) == 1 and business_risks[0]["risk_type"] == "refund"):
+        handover = refund_service.dispatch(db, student, business_risks[0], operator_id, status_only=status_only)
+        result.update(triggered=bool(handover), handover=handover, notified=bool(handover and handover["notified"]))
+        if not handover:
+            result["business_risks"] = []
+        return result
 
     new_business_alerts: list[StudentHighRiskAlert] = []
     if business_risks:
@@ -418,6 +522,11 @@ def process_high_risk(
             if existing is not None and existing.notified == 0:
                 should_notify = True
                 break
+    if not should_notify and psych_alert is not None:
+        handover = _pending_support(db, student, psych_alert, operator_id)
+        should_notify = bool(handover and handover["status"] == "closed")
+        result["handover"] = handover
+        result["notified"] = bool(handover and handover["notified"])
     if should_notify:
         reasons: list[str] = []
         if psych_alert is not None:
@@ -454,28 +563,8 @@ def process_high_risk(
                     if handover.get("target_id"):
                         existing.teacher_id = handover["target_id"]
                     db.add(existing)
-        # 接收人未确认收到时，不能另行向学生声称已通知。
-        if not result["notified"]:
-            db.flush()
-            return result
-        try:
-            notify_send(
-                db,
-                user_id=student.user_id,
-                notification_type="human_handover_started",
-                title="已为你转接人工支持",
-                content=(
-                    f"已联系{'负责老师' if handover.get('target_role') == 'teacher' else '负责顾问/老师'}"
-                    f"（{handover.get('target_name') or '工作人员'}），会尽快与你沟通。"
-                    "如有紧急危险，请立即联系当地紧急服务。"
-                ),
-                target_url="/qimei/?view=chat",
-                channels=["system"],
-                related_type="student_human_handover",
-                related_id=handover.get("handover_id"),
-            )
-        except Exception:  # noqa: BLE001
-            logger.exception("notify student handover failed")
+            _notify_student_started(db, student, handover["handover_id"],
+                                    handover.get("target_role"), handover.get("target_name"))
     db.flush()
     return result
 
@@ -1208,17 +1297,11 @@ def open_handover(
     else:
         target, role = resolve_handover_target(db, student)
 
-    audit_write_or_raise(
-        operator_id,
-        "student_human_handover",
-        "StudentHumanHandover",
-        {
-            "student_id": student.id,
-            "source_type": source_type,
-            "handover_user_id": target.id if target else None,
-            "handover_role": role,
-        },
-    )
+    fields = {"source_type": source_type, "handover_user_id": target.id if target else None,
+              "handover_role": role}
+    evidence = (_crisis_insert_evidence(student, operator_id, "student_human_handover", **fields)
+                if source_type == "psych_crisis" else {"student_id": student.id, **fields})
+    audit_write_or_raise(operator_id, "student_human_handover", "StudentHumanHandover", evidence)
     row = StudentHumanHandover(
         student_id=student.id,
         source_type=source_type,
@@ -1234,15 +1317,8 @@ def open_handover(
     notified = False
     notification: dict[str, Any] | None = None
     if target is not None:
-        notification = notify_send(
-            db, user_id=target.id, notification_type="human_handover",
-            title="有新的学生服务请求", content="请登录受控工作区，核实并接单。",
-            target_url=f"/qimei/?view=risk&handover_id={row.id}",
-            channels=["system"],
-            related_type="student_human_handover",
-            related_id=row.id,
-        )
-        notified = notification.get("send_status") == "sent"
+        notification = _dispatch_support(db, row)
+        notified = notification.get("send_status") == "sent" and not notification.get("is_mock")
     else:
         logger.warning("学生 %s 无可通知的老师/顾问/管理员，转接已记录但未通知", student.id)
 
@@ -1250,7 +1326,8 @@ def open_handover(
     return {
         "handover_id": row.id,
         "status": row.status,
-        "dispatch_status": (notification or {}).get("send_status", "unassigned"),
+        "dispatch_status": ("simulation" if (notification or {}).get("is_mock") else
+                            (notification or {}).get("send_status", "unassigned")),
         "target_id": target.id if target else None,
         "target_name": target.real_name if target else None,
         "target_role": role,
@@ -1269,6 +1346,7 @@ def handover_to_dict(db: Session, row: StudentHumanHandover) -> dict[str, Any]:
         "student_name": s_user.real_name if s_user else "",
         "source_type": row.source_type,
         "source_label": SOURCE_LABELS.get(row.source_type, row.source_type),
+        "business_alert_id": refund_service.alert_id(row),
         "reason": row.reason,
         "detail": row.detail,
         "handover_user_id": row.handover_user_id,
@@ -1343,6 +1421,8 @@ def close_handover(db: Session, user: AuthUser, handover_id: int, *, status: str
         raise ApiError("仅当前接收人可处理", http_status=403)
     if status == row.status and status in ("accepted", "closed"):
         return handover_to_dict(db, row)
+    if status == "closed" and refund_service.alert_id(row):
+        raise ApiError("请在退费预警中填写处理结果并结案，转接单会同步关闭", http_status=409)
     if (row.status, status) not in (("pending", "accepted"), ("accepted", "closed")):
         raise ApiError("请先接单，已关闭的转接不能重新接单", http_status=409)
     audit_write_or_raise(user.id, "student_human_handover", "StudentHumanHandover",

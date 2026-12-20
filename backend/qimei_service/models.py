@@ -1389,6 +1389,26 @@ class StudentChatFeedback(Base):
     update_time: Mapped[datetime] = _ut()
 
 
+class StudentComplaint(Base):
+    """学生通过智能助手提交的投诉/反馈登记（M4-03 摘要与分类，老师后台处理）。"""
+
+    __tablename__ = "student_complaint"
+
+    id: Mapped[int] = _id()
+    student_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    session_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    category: Mapped[str] = mapped_column(String(16), nullable=False, default="其他")
+    summary_source: Mapped[str] = mapped_column(String(16), nullable=False, default="rule")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
+    handler_id: Mapped[int | None] = mapped_column(BigInteger)
+    handle_note: Mapped[str | None] = mapped_column(Text)
+    create_time: Mapped[datetime] = _ct()
+    update_time: Mapped[datetime] = _ut()
+
+
 class StudentChatSessionSummary(Base):
     """学生助手会话滚动摘要：会话级、规则提取，供后续对话装配上下文。"""
 
@@ -1576,6 +1596,7 @@ NEW_TABLES = [
     StudentAiUsageLog,
     StudentKnowledgeGap,
     StudentChatFeedback,
+    StudentComplaint,
     # 学生助手上下文与记忆
     StudentChatSessionSummary,
     StudentMemory,

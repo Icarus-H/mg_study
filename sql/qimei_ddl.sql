@@ -1111,6 +1111,26 @@ CREATE TABLE IF NOT EXISTS `student_chat_feedback` (
   KEY `ix_student_chat_feedback_student_id` (`student_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `student_complaint` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `student_id` bigint NOT NULL,
+  `session_id` bigint DEFAULT NULL,
+  `message_id` bigint DEFAULT NULL,
+  `content` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `summary` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `category` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '其他',
+  `summary_source` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'rule',
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `handler_id` bigint DEFAULT NULL,
+  `handle_note` text COLLATE utf8mb4_unicode_ci,
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `ix_student_complaint_student_id` (`student_id`),
+  KEY `ix_student_complaint_session_id` (`session_id`),
+  KEY `ix_student_complaint_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `student_offer_change` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,

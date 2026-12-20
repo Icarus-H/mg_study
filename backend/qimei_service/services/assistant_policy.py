@@ -72,13 +72,38 @@ def restricted_dialogue(text):
         r"成績|出願状況|申請状況|合否|支払い|請求書|返金|受験申込|パスワード|認証コード", text, re.I))
 
 
+def peer_emergency(text: str) -> bool:
+    """转述同伴危机需要求助指引，不应直接推定为提问者本人遇险。"""
+    return bool(re.search(
+        r"(?:朋友|室友|同学|舍友|同事|家人|他|她)(?:说|告诉我|发消息说|表示|想|要|在)"
+        r"[^。！？\n]{0,32}(?:自杀|轻生|伤害自己|自残|不想活|想死)", text
+    ))
+
+
+def declines_handover(text: str) -> bool:
+    return bool(re.search(
+        r"(?:不想|不需要|不必|不用|不要|无需|别|不打算|拒绝|不)"
+        r"(?:再|请|帮我|给我|替我|麻烦|去|让|找|转接|接通){0,3}"
+        r"(?:转人工|人工服务|人工客服|找人工|(?:找|通知|联系)(?:老师|班主任|顾问))", text
+    ))
+
+
+def refuses_promotions(clauses: set[str]) -> bool:
+    # 仅接受明确拒收的指令，咨询办理方式、转述和询问条件不能修改授权。
+    return any(re.fullmatch(
+        r"(?:我|请)?(?:不想|不愿|不要|不需要|不用|别|拒绝)(?:再)?"
+        r"(?:收到|接收|给我发|给我推送|向我推送)?(?:任何|这些|此类|相关)?"
+        r"(?:课程推荐|升学推荐|课程推广|升学推广|营销信息|营销消息|营销联系)(?:了|啦)?", c
+    ) for c in clauses)
+
+
 def urgent(text):
     return bool(re.search(r"急救|紧急求助|紧急电话|救护车|生命危险|遇到危险|救命|emergency|ambulance", text, re.I))
 
 
 def personal_clauses(text):
     for clause in re.split(r"[。！？，,；;!?]|但是|不过|可我|但我", text):
-        if re.search(r"(同学|朋友|舍友|室友|同事|家人|他|她)(说|问|想|要|在|让我|打算)|有人说|转述|假如|假设", clause):
+        if re.search(r"(同学|朋友|舍友|室友|同事|家人|他|她)(说|问|想|要|在|让我|打算|告诉我|发消息说|表示)|有人说|转述|假如|假设", clause):
             continue
         yield clause
 

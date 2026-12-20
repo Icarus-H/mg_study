@@ -23,6 +23,7 @@ from models import (
 from services import (
     academic_service,
     chat_service,
+    complaint_service,
     document_ai_service,
     fee_service,
     life_service,
@@ -295,6 +296,35 @@ def chat_feedback(
 ):
     items = chat_service.list_chat_feedback(db, rating=rating, limit=limit)
     return ok({"items": items, "total": len(items)})
+
+
+# ---------------- 智能助手投诉/反馈登记 ----------------
+@router.get("/complaints")
+def list_complaints(
+    status: str | None = None,
+    student_id: int | None = None,
+    limit: int = 100,
+    user: AuthUser = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    items = complaint_service.list_complaints(db, status=status, student_id=student_id, limit=limit)
+    return ok({"items": items, "total": len(items)})
+
+
+@router.post("/complaints/{complaint_id}/handle")
+def handle_complaint(
+    complaint_id: int,
+    body: dict[str, Any] = Body(default_factory=dict),
+    user: AuthUser = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    return ok(
+        complaint_service.handle_complaint(
+            db, user, complaint_id,
+            status=str((body or {}).get("status") or "handled"),
+            note=(body or {}).get("note"),
+        )
+    )
 
 
 # ---------------- 兴趣线索 ----------------

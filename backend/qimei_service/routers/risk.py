@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from db import get_db
-from deps import AuthUser, require_teacher
+from deps import AuthUser, require_staff, require_teacher
 from exceptions import ok
 from services import risk_service
 
@@ -44,7 +44,7 @@ def business_alerts(
 def follow_business_alert(
     alert_id: int,
     body: FollowRequest,
-    user: AuthUser = Depends(require_teacher),
+    user: AuthUser = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     return ok(

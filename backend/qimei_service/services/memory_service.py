@@ -213,6 +213,9 @@ def extract_explicit_memories(content: str) -> list[tuple[str, str]]:
         return []
     if any(word in text for word in _HIGH_RISK_WORDS):
         return []
+    style = re.fullmatch(r"以后(?:请)?(?:把回答)?改(?:成|为)(简短回答|简洁回答|详细说明|详细解释|详细回答)[。！]?", text)
+    if style:
+        return [("preference", "我喜欢" + style[1])]
     for pattern in _EXPLICIT_PATTERNS:
         match = pattern.match(text)
         if not match:
@@ -348,7 +351,7 @@ def _render_structured(structured: dict[str, list[str]]) -> str:
 def _usable_turn(message: StudentChatMessage) -> bool:
     # 这些回复可能重复整条记忆、联系人信息或敏感业务结果。
     if message.memory_excluded or message.intent_code in {
-            "memory_recall", "memory_disabled", "memory_save", "human_handover", "emergency",
+            "memory_recall", "memory_disabled", "memory_save", "human_handover", "emergency", "smalltalk",
             "business_support", "risk_alert", "unsubscribe", "choose_request"}:
         return False
     text = message.content or ""
@@ -710,6 +713,7 @@ def search_memories(
 
 
 _RECALL_PATTERNS = (
+    re.compile(r"^我(?:现在|之前)?(?:喜欢|偏好)(?:什么样|怎样|哪种)的?(?:回答|回复|解释)[?？。]?$"),
     re.compile(r"你(?:还)?记得"),
     re.compile(r"你(?:还)?知道我的.{0,8}(?:吗|什么|哪些)"),
     re.compile(r"我(?:之前|以前)?(?:告诉|说|提)过(?:你)?(?:什么|哪些)"),
@@ -1089,6 +1093,11 @@ def _find_conflict(db: Session, student_id: int, kind: str, content: str) -> Stu
         )
     )
     rows = [row for row in rows if _is_effective_active(row, now())]
+    if kind == "preference":
+        style = r"(?:我)?(?:喜欢|偏好)(?:简短回答|简洁回答|详细说明|详细解释|详细回答)[。]?"
+        if re.fullmatch(style, content):
+            matching = [row for row in rows if re.fullmatch(style, row.content or "")]
+            return matching[0] if len(matching) == 1 else None
     # 只在明确改口且原目标唯一时关联旧记录，多校并申不能靠文字相似度覆盖。
     field = _single_goal(content) if kind == "goal" else None
     if field:

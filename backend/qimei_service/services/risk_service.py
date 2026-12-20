@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from clients import audit_write_or_raise
 from deps import AuthUser, can_access_student
 from exceptions import ApiError
+from services import refund_service
 from models import (
     StudentHighRiskAlert,
     StudentInfo,
@@ -86,22 +87,30 @@ def follow_business_alert(
     status: str,
     is_false_positive: bool = False,
 ) -> dict[str, Any]:
-    alert = db.get(StudentHighRiskAlert, alert_id)
+    alert = db.scalar(select(StudentHighRiskAlert).where(StudentHighRiskAlert.id == alert_id)
+                      .with_for_update().execution_options(populate_existing=True))
     if alert is None:
         raise ApiError("业务高危预警不存在", code=4001, http_status=404)
     student = db.get(StudentInfo, alert.student_id)
-    if student is None or not can_access_student(db, user, student):
+    if not user.is_staff or student is None or not can_access_student(db, user, student):
         raise ApiError("无权跟进该学生预警", code=4001, http_status=403)
     if status not in ("following", "resolved", "dismissed"):
         raise ApiError("status 只能为 following/resolved/dismissed", code=4001, http_status=400)
     if is_false_positive:
         status = "dismissed"
+    closing = None
+    if alert.risk_type == "refund" and alert.source == "chat":
+        closing = refund_service.validate_follow(db, user, alert, status, follow_record)
+    elif not user.is_teacher:
+        raise ApiError("无权跟进该学生预警", code=4001, http_status=403)
     audit_write_or_raise(
         user.id,
         "student_high_risk_alert",
         "StudentHighRiskAlert",
         {"alert_id": alert_id, "status": status, "follow_record": follow_record, "is_false_positive": is_false_positive},
     )
+    if closing is not None:
+        closing.status, closing.closed_at = "closed", now()
     alert.status = status
     alert.follow_record = follow_record
     alert.is_false_positive = 1 if is_false_positive else 0
