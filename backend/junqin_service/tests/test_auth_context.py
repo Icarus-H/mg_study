@@ -33,6 +33,18 @@ def test_invalid_session_and_body_precedence(client, headers):
     assert ok(client.post(DIFY_VERIFY, json=bad))["allowed_actions"] == []
 
 
+def test_logout_revokes_only_current_session(client, headers):
+    current = headers("student")
+    other = headers("student")
+    logout = API + "/auth/logout"
+    assert client.post(logout).status_code == 401
+    assert ok(client.post(logout, headers=current)) == {"revoked": True}
+    assert client.get(API + "/auth/me", headers=current).status_code == 401
+    assert ok(client.post(VERIFY, headers=current))["valid"] is False
+    assert client.post(logout, headers=current).status_code == 401
+    assert ok(client.post(VERIFY, headers=other))["valid"] is True
+
+
 def test_student_summary_query_scope(client, headers, monkeypatch):
     student = headers("student")
     before = ok(client.post(VERIFY, headers=student))["profile_summary"]
@@ -166,7 +178,14 @@ def test_role_context(client, role, modules, permission, allowed, hidden):
 
 def test_login_without_demo(client, monkeypatch):
     monkeypatch.setattr(settings, "demo_enabled", False)
-    assert ok(client.get(API + "/auth/options")) == {"demo_enabled": False}
+    monkeypatch.setattr(settings, "demo_quick_login", False)
+    assert ok(client.get(API + "/auth/options")) == {
+        "demo_enabled": False,
+        "quick_login_enabled": False,
+        "demo_identities": {"portal": [], "workbench": []},
+    }
+    body = {"role_code": "student", "portal_scope": "portal"}
+    assert client.post(API + "/auth/demo-login", json=body).status_code == 403
     login = {"username": "sales_chen", "password": settings.demo_password}
     profile = ok(client.post(API + "/auth/login", json=login))
     assert profile["demo_enabled"] is False
@@ -177,3 +196,75 @@ def test_login_without_demo(client, monkeypatch):
     assert (
         "password_hash" not in profile and "feedback.follow" in profile["capabilities"]
     )
+
+
+def test_quick_login_scopes_and_context(client, monkeypatch):
+    monkeypatch.setattr(settings, "demo_quick_login", False)
+    assert ok(client.get(API + "/auth/options"))["quick_login_enabled"] is True
+    monkeypatch.setattr(settings, "demo_enabled", False)
+    monkeypatch.setattr(settings, "demo_quick_login", True)
+    options = ok(client.get(API + "/auth/options"))
+    assert options["demo_enabled"] is False
+    assert options["quick_login_enabled"] is True
+    expected = {
+        "portal": ["student", "prospect"],
+        "workbench": ["admin", "manager", "team_leader", "employee"],
+    }
+    path = API + "/auth/demo-login"
+    for scope, roles in expected.items():
+        identities = options["demo_identities"][scope]
+        assert [item["role_code"] for item in identities] == roles
+        for item in identities:
+            assert set(item) == {"role_code", "label", "hint"}
+            role = item["role_code"]
+            wrong = "portal" if scope == "workbench" else "workbench"
+            body = {"role_code": role, "portal_scope": wrong}
+            assert client.post(path, json=body).status_code == 403
+            body["portal_scope"] = scope
+            profile = ok(client.post(path, json=body))
+            assert profile["role_code"] == role
+            context = ok(
+                client.post(VERIFY, json={"session_token": profile["session_token"]})
+            )
+            assert context["valid"] and context["identity"]["role_code"] == role
+            assert context["demo_enabled"] is False
+            if role == "prospect":
+                with transaction() as db:
+                    db.execute("SELECT COUNT(*) AS total FROM sys_user")
+                    before = db.fetchone()
+                again = ok(client.post(path, json=body))
+                assert again["user_id"] == profile["user_id"]
+                assert again["session_token"] != profile["session_token"]
+                with transaction() as db:
+                    db.execute("SELECT COUNT(*) AS total FROM sys_user")
+                    assert db.fetchone() == before
+    assert (
+        client.post(
+            API + "/demo/switch-role", json={"role_code": "student"}
+        ).status_code
+        == 403
+    )
+
+
+def test_demo_prospect_after_name_and_phone_taken(client, monkeypatch):
+    monkeypatch.setattr(settings, "demo_enabled", False)
+    monkeypatch.setattr(settings, "demo_quick_login", True)
+    path = API + "/auth/demo-login"
+    body = {"role_code": "prospect", "portal_scope": "portal"}
+    original = ok(client.post(path, json=body))
+    with transaction() as db:
+        db.execute(
+            "UPDATE sys_user SET status='disabled' WHERE id=%s",
+            (original["user_id"],),
+        )
+    try:
+        replacement = ok(client.post(path, json=body))
+        assert replacement["user_id"] != original["user_id"]
+        assert replacement["phone"] != original["phone"]
+        assert ok(client.post(path, json=body))["user_id"] == replacement["user_id"]
+    finally:
+        with transaction() as db:
+            db.execute(
+                "UPDATE sys_user SET status='normal' WHERE id=%s",
+                (original["user_id"],),
+            )

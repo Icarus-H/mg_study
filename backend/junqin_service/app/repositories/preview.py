@@ -35,6 +35,18 @@ def cancel_chat(db, session):
     )
 
 
+def chat_state(db, session):
+    # Dify 可能通过另一个连接创建预览，调用前不能持有行锁。
+    db.execute(
+        """SELECT pending_action FROM sys_auth_session WHERE session_token=%s
+               AND revoked=0 AND expire_time>NOW() AND preview_expires>NOW()
+               AND pending_action->>'$.chat'='true'""",
+        (digest(session),),
+    )
+    row = db.fetchone()
+    return json.loads(row["pending_action"]) if row else None
+
+
 def pending(db, session):
     db.execute(
         """SELECT pending_action FROM sys_auth_session WHERE session_token=%s

@@ -3,16 +3,21 @@
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import time
 from http.client import HTTPSConnection
 from threading import Lock
 from urllib.parse import urlencode
 
+import httpx
+from pymysql.err import MySQLError
+
 from app.adapters import wecom
 from app.adapters.base import BaseConnectorAdapter, DeliveryFailure
 from app.core.config import settings
 from app.core.db import transaction
+from app.repositories.business import LEAVE, SCORE, TICKET
 from app.repositories.integration import openid, wecom_userid
 
 
@@ -122,9 +127,47 @@ def _access_token():
 
 
 class WechatMpAdapter(BaseConnectorAdapter):
+    def _business_push(self, payload):
+        # 站内已受理。企微补充提醒失败不能触发站内重投或重复推送。
+        try:
+            with transaction() as db:
+                userid = wecom_userid(db, payload["user_id"])
+            if userid:
+                wecom.push(
+                    userid,
+                    payload["title"],
+                    payload["content"],
+                    payload.get("target_url"),
+                )
+        except (
+            DeliveryFailure,
+            MySQLError,
+            httpx.HTTPError,
+            httpx.InvalidURL,
+            OSError,
+            ValueError,
+            LookupError,
+            TypeError,
+        ) as exc:
+            logging.getLogger("uvicorn.error").warning(
+                "站内通知已受理，企微补充提醒失败 %s #%s (%s)",
+                payload["related_type"],
+                payload["related_id"],
+                type(exc).__name__,
+            )
+
     def deliver(self, key, biz_type, biz_id, payload):
         remote = biz_type == "remote_notify"
         channels = payload.get("channels", [payload.get("channel", "wechat")])
+        if remote and channels == ["system"]:
+            super().deliver(key, biz_type, biz_id, payload)
+            if (
+                settings.wecom_enabled
+                and settings.wecom_business_push
+                and payload.get("related_type") in (LEAVE, TICKET, SCORE)
+            ):
+                self._business_push(payload)
+            return
         if (
             settings.wecom_enabled
             and biz_type != "manual"

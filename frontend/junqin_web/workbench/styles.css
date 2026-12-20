@@ -1,0 +1,282 @@
+/* impeccable-disable cream-palette -- 指定 A·学院年鉴纸色 #F7F4EA。 */
+:root {
+  --paper: #F7F4EA;
+  --ink: #123F36;
+  --brick: #A23D2C;
+  --muted: #496159;
+  --line: #b7c1b3;
+  --wash: #e7ecdf;
+  --sheet: #fffef9;
+  --serif: "Noto Serif SC", "Songti SC", "STSong", SimSun, Georgia, serif;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.65 "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+  scrollbar-color: var(--muted) var(--paper);
+  caret-color: var(--brick);
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p, form, ul { margin: 0 }
+body { overflow-wrap: anywhere }
+body:has(dialog[open]) { overflow: hidden }
+::selection { background: var(--ink); color: var(--paper) }
+:focus-visible { outline: 3px solid var(--brick); outline-offset: 3px }
+h1:focus, h3:focus { outline: none }
+h1, h2, h3, .brand { font-family: var(--serif); line-height: 1.3; text-wrap: balance }
+h1 { font-size: 2.25rem }
+h2 { font-size: 1.5rem }
+h3 { font-size: 1.25rem }
+small, .muted, .ledger, .menu, .tabs, .notice { font-size: .9375rem }
+.muted, .empty { color: var(--muted) }
+.danger, .local { color: var(--brick) }
+.notice { font-weight: 600 }
+.notice:empty, .danger:empty, .row:empty { display: none }
+.empty { padding: 1.25rem 0; border-block: 1px solid var(--line) }
+.stack, .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-content: start }
+.spread, .row, .tabs, .counts, #account, .brand, .mast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .875rem;
+}
+.spread { justify-content: space-between }
+.row { align-items: end }
+:where(.spread, .row, .stack, .mast, .fields, .code-entry) > * { min-width: 0; max-width: 100% }
+:where(a, button, summary) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  gap: .625rem;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-underline-offset: .3em;
+}
+button, input, textarea, select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: .5rem .875rem;
+  color: inherit;
+  background: var(--sheet);
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  font: inherit;
+  line-height: 1.5;
+}
+button { background: transparent; font-weight: 600 }
+button:where(:enabled):hover, .menu a:hover, .tabs a:hover, summary:hover { background: var(--wash) }
+button:active:enabled { border-color: var(--ink) }
+button:disabled, input:disabled, select:disabled, textarea:disabled {
+  background: var(--wash);
+  color: var(--muted);
+  cursor: wait;
+}
+.primary, .menu a[aria-current], .tabs :is([aria-pressed="true"], [aria-current]) {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.primary:enabled:hover { background: #22594b }
+input, textarea, .field select { min-width: 0; width: 100% }
+textarea { resize: vertical; min-height: 6rem }
+::placeholder { color: var(--muted); opacity: 1 }
+.field { gap: .375rem; font-weight: 600 }
+.field > * { font-weight: 400 }
+.fields { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)) }
+.code-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .75rem }
+code { font-size: 1rem; overflow-wrap: anywhere; user-select: all }
+
+/* 页眉与登录 */
+.wrap { width: min(86rem, 92%); margin-inline: auto }
+header { color: var(--paper); background: var(--ink) }
+header :focus-visible { outline-color: var(--paper) }
+.mast { min-height: 5rem; padding-block: .875rem }
+.brand { flex-wrap: nowrap; font-size: 1.875rem; font-weight: 700; gap: .625rem }
+.edition { padding-left: 1rem; border-left: 1px solid var(--line) }
+#account { margin-left: auto }
+#account button { border-color: var(--line) }
+#account button:hover:enabled { color: var(--ink) }
+.identity span { margin-left: .75rem; color: #d4e3d8; font-size: .875rem }
+main { padding-block: 2.75rem max(4rem, env(safe-area-inset-bottom)) }
+.entrance {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(21rem, 1fr);
+  align-items: center;
+  max-width: 72rem;
+  margin: 7vh auto 0;
+  gap: 6%;
+}
+.campus img { display: block; width: 100% }
+.login { border-top: 3px double var(--ink); padding-block: 1.75rem }
+.login form { margin-top: 1.75rem }
+.login .tabs > * { flex: 1 }
+.demo-login { border-top: 3px double var(--line); padding-top: 16px; margin-top: 20px }
+.demo-login h2 { font: bold 16px/1.5 var(--serif); color: var(--brick); margin: 0 0 12px }
+.demo-login > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.demo-login button {
+  display: flex; flex-direction: column; align-items: start; justify-content: start; gap: 4px;
+  padding: 12px 10px; border: 1px solid var(--ink); border-radius: 4px; background: var(--paper);
+  text-align: left; color: var(--ink); line-height: 1.5; text-wrap: pretty;
+}
+.demo-login button:enabled:hover { background: var(--ink); color: var(--paper) }
+.demo-login strong { font: bold 15px/1.5 var(--serif) }
+.demo-login small { font-size: 13px; font-weight: 400; text-wrap: balance }
+@media (max-width: 380px) {
+  .demo-login button { padding: 9px 7px }
+  .demo-login strong { font-size: 14px }
+}
+.entrance:has(.demo-login) { margin-top: 1rem }
+.login a, .jump { color: var(--ink); font-weight: 600 }
+.login a:hover, .jump:hover { color: var(--brick) }
+
+/* 目录、页签与台账 */
+.desk { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 4% }
+.menu { display: grid; align-content: start; align-self: start; gap: .25rem }
+.menu a, .tabs > * { text-decoration: none; font-weight: 600; padding: .625rem 1rem }
+.menu a { justify-content: start; min-height: 3.25rem }
+.menu svg { width: 1.375rem; height: 1.375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round }
+.panel { min-width: 0 }
+.heading { align-items: baseline; border-bottom: 3px double var(--ink); padding-bottom: 1rem; margin-bottom: 1.5rem }
+.tabs { gap: .25rem; border-bottom: 1px solid var(--ink) }
+.tabs > * { border: 0; border-radius: 0 }
+.panel > .tabs { margin-bottom: 1.5rem }
+.panel > .stack > section + section { margin-top: 1.5rem }
+.ledger { width: 100%; border-collapse: collapse; text-align: left }
+.ledger :is(th, td) { padding: .875rem .75rem; border-bottom: 1px solid var(--line); vertical-align: middle }
+.ledger th { background: var(--wash); font-weight: 600; white-space: nowrap; border-block: 1px solid var(--muted) }
+.ledger tbody tr:hover { background: var(--sheet) }
+.ledger :is(button, select) { white-space: nowrap; min-width: max-content }
+.ledger td:has(strong + p) { max-width: 26rem }
+.ledger td p { margin-top: .25rem }
+.ledger select { padding-inline: .5rem; font-size: 1rem }
+.jump { display: flex; width: fit-content }
+.counts { gap: 1.5rem }
+.counts strong { font: bold 1.75rem/1.2 var(--serif); margin-left: .625rem; vertical-align: middle }
+.inbox { list-style: none; padding: 0; border-top: 1px solid var(--muted) }
+.inbox li { padding: 1.125rem .75rem; border-bottom: 1px solid var(--line) }
+.message { flex: 1 1 22rem }
+.message p { margin-top: .375rem; max-width: 72ch; white-space: pre-wrap }
+.message .row { align-items: baseline }
+.tree { border-block: 1px solid var(--muted) }
+.tree > * + * { border-top: 1px solid var(--line) }
+.branches { padding-left: 1.5rem; border-left: 1px solid var(--line) }
+summary, .leaf { display: flex; width: 100%; padding: .75rem; align-items: center }
+summary::-webkit-details-marker { display: none }
+summary::before {
+  content: "";
+  width: .5rem;
+  height: .5rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  flex: none;
+  margin-right: .375rem;
+}
+details[open] > summary::before { transform: rotate(45deg) }
+.leaf { padding-left: 2.25rem }
+.tree .spread { flex: 1; min-width: 0 }
+
+/* 对话与核对区 */
+.prompts { gap: .5rem }
+.prompts button { font-size: .9375rem; font-weight: 400 }
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-y: auto;
+  max-height: 46dvh;
+  min-height: 10rem;
+  padding: 1.25rem .5rem;
+  border-block: 1px solid var(--line);
+}
+.transcript .empty { margin: auto; border: 0 }
+.question, .reply { max-width: min(72ch, 88%); white-space: pre-wrap }
+.question { align-self: end; background: var(--wash); padding: .75rem 1rem; border-radius: 6px }
+.source { display: inline-block; border: 1px solid currentColor; padding: 0 .5rem; margin-bottom: .375rem; font-size: .875rem; font-weight: 600 }
+form:has(.transcript) .notice { display: block; flex: 1 }
+dialog {
+  color: var(--ink);
+  background: var(--paper);
+  width: min(40rem, 94%);
+  max-width: none;
+  max-height: 90dvh;
+  padding: 1.75rem;
+  border: 0;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: rgb(7 35 30 / 55%) }
+dialog > .stack > .spread { padding-bottom: .875rem; border-bottom: 1px solid var(--line) }
+.review { background: var(--sheet); padding: 1.5rem; border-block: 1px solid var(--ink) }
+.review h3 { color: var(--brick) }
+.review > .row:last-child, dialog > .stack > .row:last-child { justify-content: end }
+
+@media (max-width: 72rem) {
+  .desk { grid-template-columns: minmax(0, 1fr); gap: 1.75rem }
+  .menu { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)) }
+  .menu a { justify-content: center; padding-inline: .5rem }
+}
+@media (max-width: 58rem) {
+  .ledger, .ledger tbody, .ledger tr { display: block }
+  .ledger thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .ledger tr { padding-block: .75rem; border-top: 1px solid var(--muted) }
+  .ledger tr:last-child { border-bottom: 1px solid var(--muted) }
+  .ledger td {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: .75rem;
+    border: none;
+    padding: .25rem 0;
+  }
+  .ledger td:has(strong + p) { max-width: none }
+  .ledger td::before { content: attr(data-label); color: var(--muted) }
+  .ledger td:empty { display: none }
+  .ledger :is(button, select) { justify-self: start; min-width: 44px; white-space: normal }
+  .branches { padding-left: .75rem }
+}
+@media (max-width: 48rem) {
+  .mast { min-height: 4rem; gap: .5rem }
+  .brand { font-size: 1.5rem; gap: .375rem }
+  .brand svg { width: 2rem; height: 2rem }
+  .edition { padding-left: .625rem; font-size: .875rem }
+  #account { font-size: .9375rem; gap: .75rem }
+  #account:has(.identity) { width: 100%; justify-content: space-between; padding-top: .5rem; border-top: 1px solid var(--muted) }
+  .identity { flex: 1 }
+  main { padding-top: 1.25rem }
+  h1 { font-size: 1.875rem }
+  h2 { font-size: 1.375rem }
+  .entrance { grid-template-columns: minmax(0, 1fr); max-width: 26rem; margin-top: 0; gap: 1rem }
+  .campus img { max-height: 19dvh; object-fit: contain }
+  .login { padding-top: 1.25rem }
+  .login form, .panel > .stack > section + section { margin-top: 1rem }
+  .stack { gap: 1rem }
+  .menu { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .menu a { justify-content: start; gap: .5rem; min-height: 44px; font-size: .875rem }
+  .menu svg { width: 1.125rem; height: 1.125rem }
+  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .tabs > * { padding-inline: .375rem }
+  .heading { margin-bottom: 1rem; padding-bottom: .75rem }
+  .heading .muted { font-size: .875rem }
+  .counts { gap: .875rem }
+  .counts strong { font-size: 1.375rem; margin-left: .375rem }
+  .inbox li { padding-inline: 0 }
+  .tree .spread { flex-direction: column; align-items: start; gap: .25rem }
+  .chat-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem }
+  .prompts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .chat-tools button { font-size: .875rem; padding-inline: .25rem }
+  .transcript { min-height: 8rem; padding-block: .875rem }
+  form:has(.transcript) textarea { min-height: 4.5rem; height: 4.5rem }
+  dialog, .review { padding: 1rem }
+  .review > .row:last-child {
+    position: sticky;
+    bottom: 0;
+    background: var(--sheet);
+    padding-block: .625rem;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
+}

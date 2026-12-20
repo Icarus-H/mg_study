@@ -1,19 +1,20 @@
 """表单和对话入口共享行级授权、状态机、审计及通知。"""
 
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from pymysql.err import IntegrityError
+from pymysql.err import IntegrityError, MySQLError
 
 from app.clients.audit import audit, reason_for_rejection
 from app.clients.dify import summarize
 from app.clients.notification import notify
-from app.core.auth import require
+from app.core.auth import STAFF_ROLES, require
 from app.core.config import settings
 from app.core.security import digest
+from app.repositories import accounts, preview
 from app.repositories import business as repo
-from app.repositories import preview
 from app.repositories.business import LEAVE, SCORE, TICKET
 from app.repositories.clean import clean
 from app.services.integration import enqueue
@@ -27,11 +28,54 @@ def now():
     )
 
 
-def inform(db, uid, table, item_id, title, text, kind="business"):
+def inform(db, uid, table, item_id, title, text, kind="business") -> bool:
+    """返回本地入队结果，最终送达由通知中心确认。"""
     if not uid:
         raise HTTPException(409, "请先配置负责老师")
-    url = f"/wechat_app/h5/?view={VIEWS[table]}&id={item_id}"
-    notify(db, uid, title, text, table, item_id, target_url=url, notification_type=kind)
+    # 真实收件箱只展示 system。站内投递不依赖微信绑定状态。
+    db.execute("SAVEPOINT before_notice")
+    queued = False
+    try:
+        url = "/portal/#student"
+        if table in VIEWS:
+            recipient = accounts.find_by_id(db, uid)
+            staff = recipient and recipient["role_code"] in STAFF_ROLES
+            url = ("/workbench/#manage/" if staff else "/portal/#student/") + VIEWS[
+                table
+            ]
+        notify(
+            db,
+            uid,
+            title,
+            text,
+            table,
+            item_id,
+            channel="wechat"
+            if settings.mock_base_services and table in VIEWS
+            else "system",
+            target_url=url,
+            notification_type=kind,
+        )
+        queued = True
+    except (MySQLError, ValueError, TypeError) as exc:
+        # 只回滚通知部分。若连接或整个事务已丢失，回滚失败必须向上抛出。
+        db.execute("ROLLBACK TO SAVEPOINT before_notice")
+        logging.getLogger("uvicorn.error").error(
+            "通知入队失败 %s #%s (%s)", table, item_id, type(exc).__name__
+        )
+    db.execute("RELEASE SAVEPOINT before_notice")
+    return queued
+
+
+def inform_enrollment(db, student):
+    inform(
+        db,
+        student["user_id"],
+        "student_info",
+        student["student_id"],
+        "学籍已激活",
+        "正式学生服务已开通，请进入学生中心查看。",
+    )
 
 
 def detail(db, user, table, item_id):
@@ -45,7 +89,7 @@ def load(db, user, table, item_id, version, lock=True):
     return row
 
 
-def create(db, user, table, data):
+def create(db, user, table, data, *, confirmed=False):
     if table == SCORE:
         require(user, "team_leader", "admin")
     else:
@@ -86,7 +130,7 @@ def create(db, user, table, data):
         )
     else:
         fields.update(payload, recorded_by=user["user_id"])
-    audit_id = audit(db, user, table, "create", payload)
+    audit_id = audit(db, user, table, "create", payload, confirmed=confirmed)
     try:
         item_id = repo.insert(db, table, fields)
     except IntegrityError as exc:
@@ -148,7 +192,16 @@ def review(db, user, session, table, item_id, data, *, draft=False, chat=False):
             "after": clean(payload),
             "expires_in": 300,
         }
-    audit(db, user, table, action, payload, item_id, confirmed=True, invalid=invalid)
+    payload["before"] = (
+        {"status": row["status"]}
+        if table == LEAVE
+        else {"course_name": row["course_name"], "score": str(row["score"])}
+    )
+    # 预览统一绑定 approve，审计需区分批准和驳回。
+    audit_action = "reject" if table == LEAVE and data.status == "rejected" else action
+    audit(
+        db, user, table, audit_action, payload, item_id, confirmed=True, invalid=invalid
+    )
     if table == LEAVE:
         repo.change(
             db,
@@ -190,20 +243,45 @@ def review(db, user, session, table, item_id, data, *, draft=False, chat=False):
     return detail(db, user, table, item_id)
 
 
-def leave_end(db, user, item_id, data, cancel):
+def leave_end(db, user, item_id, data, cancel, *, confirmed=False):
     require(user, "student", "admin")
     row = load(db, user, LEAVE, item_id, data.version)
     expected, target = ("pending", "cancelled") if cancel else ("approved", "returned")
+    if not cancel and row["status"] == expected:
+        # 团队基线的四值枚举尚未迁移时，即使非严格 SQL 模式也不能写入空状态。
+        db.execute("SHOW COLUMNS FROM student_admin_service LIKE 'status'")
+        column_type = db.fetchone()["Type"].lower()
+        if column_type.startswith("enum(") and "'returned'" not in column_type:
+            raise HTTPException(409, "当前数据库尚未开通销假，请联系管理员核对状态枚举")
+    extra = {"cancel_reason": data.cancel_reason} if cancel else {"return_time": now()}
+    payload = data.model_dump()
+    if not cancel:
+        payload["return_time"] = extra["return_time"].isoformat()
     audit(
         db,
         user,
         LEAVE,
         target,
-        data.model_dump(),
+        {
+            **payload,
+            "before": {
+                "status": row["status"],
+                "approval_time": row["approval_time"].isoformat()
+                if row["approval_time"]
+                else None,
+            },
+            "status": target,
+            "required_status": expected,
+            "operation": (
+                "撤销待审批申请"
+                if cancel
+                else "返校销假，登记返校时间并保留原审批结果，returned 为销假终态"
+            ),
+        },
         item_id,
+        confirmed=confirmed,
         invalid="" if row["status"] == expected else "当前状态不支持此操作",
     )
-    extra = {"cancel_reason": data.cancel_reason} if cancel else {"return_time": now()}
     repo.change(db, LEAVE, row, dict(status=target, **extra))
     repo.finish_todo(db, LEAVE, item_id, cancel)
     inform(
@@ -220,7 +298,7 @@ def leave_end(db, user, item_id, data, cancel):
 NEXT = {"pending": "processing", "processing": "resolved", "resolved": "closed"}
 
 
-def ticket_change(db, user, item_id, data, action):
+def ticket_change(db, user, item_id, data, action, *, confirmed=False):
     row = load(db, user, TICKET, item_id, data.version)
     state = row["status"]
     if action == "follow":
@@ -234,7 +312,7 @@ def ticket_change(db, user, item_id, data, action):
         elif data.status == "resolved":
             if valid and not data.solution:
                 raise HTTPException(422, "解决工单前请填写处理方案")
-            fields.update(solution=data.solution, resolved_time=now(), is_notified=1)
+            fields.update(solution=data.solution, resolved_time=now())
         title = {
             "processing": "工单已受理",
             "resolved": "工单已解决",
@@ -263,15 +341,16 @@ def ticket_change(db, user, item_id, data, action):
         user,
         TICKET,
         action,
-        data.model_dump(mode="json"),
+        {
+            **data.model_dump(mode="json"),
+            "before": {"status": state, "satisfaction": row["satisfaction"]},
+            "allowed_next_status": NEXT.get(state) if action == "follow" else None,
+        },
         item_id,
+        confirmed=confirmed,
         invalid="" if valid else "当前工单状态不支持此操作",
     )
-    repo.change(db, TICKET, row, fields)
-    if fields.get("status") in ("resolved", "closed"):
-        repo.finish_todo(db, TICKET, item_id)
-        enqueue(db, "crm", TICKET, item_id, data.status, {"status": data.status})
-    inform(
+    queued = inform(
         db,
         recipient,
         TICKET,
@@ -279,4 +358,10 @@ def ticket_change(db, user, item_id, data, action):
         title,
         fields.get("solution") or row["title"] or "请查看工单。",
     )
+    if fields.get("status") == "resolved":
+        fields["is_notified"] = int(queued)
+    repo.change(db, TICKET, row, fields)
+    if fields.get("status") in ("resolved", "closed"):
+        repo.finish_todo(db, TICKET, item_id)
+        enqueue(db, "crm", TICKET, item_id, data.status, {"status": data.status})
     return detail(db, user, TICKET, item_id)

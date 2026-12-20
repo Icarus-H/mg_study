@@ -26,6 +26,13 @@ class Login(BaseModel):
         return self
 
 
+class DemoLogin(BaseModel):
+    role_code: Literal[
+        "prospect", "student", "employee", "team_leader", "manager", "admin"
+    ]
+    portal_scope: Literal["portal", "workbench"]
+
+
 class Switch(BaseModel):
     role_code: Literal["student", "employee", "team_leader", "manager", "admin"]
 

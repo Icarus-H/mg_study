@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <title>镁学 · 留学项目与咨询</title>
+  <link rel="icon" href="data:,">
+  <!-- impeccable-disable cream-palette -- 指定 A·学院年鉴纸色 #F7F4EA。 -->
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./lifecycle-hub.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body data-entry="portal">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="book" viewBox="0 0 40 40">
+        <path d="M2 10q9 0 16 6v20Q11 31 2 30zm36 0q-9 0-16 6v20q7-5 16-6z" fill="currentColor" stroke="none"/>
+        <path d="M20 1q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7" fill="var(--brick)" stroke="var(--brick)"/>
+      </symbol>
+      <symbol id="cap" viewBox="0 0 24 24"><path d="m1 9 11-5 11 5-11 5zM5 11v6q7 5 14 0v-6m3-1v7"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4M7 14h2m3 0h2m-7 3h2"/></symbol>
+      <symbol id="advisor" viewBox="0 0 24 24"><path d="M4 14v-3a8 8 0 0 1 16 0v6q0 4-8 4"/><rect x="3" y="11" width="4" height="7" rx="1"/><rect x="17" y="11" width="4" height="6" rx="1"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></symbol>
+      <symbol id="mark" viewBox="0 0 24 24"><path d="M5 3h14v19l-7-5-7 5z"/></symbol>
+    </defs>
+  </svg>
+  <header>
+    <div class="wrap mast">
+      <a class="brand" href="#"><svg aria-hidden="true"><use href="#book"/></svg>镁学</a>
+      <span class="demo">演示环境</span>
+      <nav aria-label="官网">
+        <a href="#projects">项目与课程</a><a href="#events">活动讲座</a><a href="#faq">常见问题</a>
+      </nav>
+      <div id="user"></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <p id="status" role="status"></p>
+    <section id="account" hidden></section>
+    <div id="center"></div>
+    <div id="public">
+      <div class="cover">
+        <span class="cover-mark" aria-hidden="true"></span>
+        <div>
+          <h1>一点镁光，<br>照见世界<span>。</span></h1>
+          <p>把留学规划，落成清晰可抵达的新一页。</p>
+          <form id="search" role="search" autocomplete="off">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input type="search" required maxlength="4000" aria-label="咨询镁学助手" placeholder="想了解哪个国家、项目或课程？">
+            <button class="primary">问助手<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          </form>
+          <div class="shortcuts">
+            <button data-query="有哪些适合我的留学项目？" data-intent="course_recommend"><svg aria-hidden="true"><use href="#cap"/></svg>推荐项目</button>
+            <button data-query="近期有哪些讲座可以报名？" data-intent="event_signup"><svg aria-hidden="true"><use href="#calendar"/></svg>活动报名</button>
+            <button data-query="怎样联系留学顾问？" data-intent="contact_advisor"><svg aria-hidden="true"><use href="#advisor"/></svg>联系顾问</button>
+          </div>
+        </div>
+        <aside aria-label="本期目录">
+          <img src="./campus.svg" width="600" height="310" alt="">
+          <div class="contents">
+            <strong>本期目录</strong>
+            <a href="#projects">项目与课程<span id="project-count">…</span></a>
+            <a href="#events">活动与讲座<span id="event-count">…</span></a>
+          </div>
+        </aside>
+      </div>
+      <section id="projects">
+        <div class="section-head">
+          <h2><svg aria-hidden="true"><use href="#mark"/></svg>项目与课程</h2>
+          <div id="filters" role="group" aria-label="项目分类"></div>
+        </div>
+        <div id="project-list" aria-live="polite">正在读取项目…</div>
+      </section>
+      <section id="events">
+        <div class="section-head"><h2><svg aria-hidden="true"><use href="#calendar"/></svg>活动与讲座</h2></div>
+        <div id="event-list" aria-live="polite">正在读取活动…</div>
+      </section>
+      <section id="faq">
+        <div class="section-head"><h2>常见问题</h2></div>
+        <div id="faq-filters" role="group" aria-label="常见问题分类"></div>
+        <div id="faq-list" aria-live="polite">正在读取常见问题…</div>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap"><b>镁学</b><a href="/arch/">系统架构与链路</a><a href="#">返回顶部</a></footer>
+  <dialog id="auth"></dialog>
+  <dialog id="signup" aria-labelledby="signup-title">
+    <button class="close" aria-label="关闭">×</button>
+    <h2 id="signup-title">活动报名</h2>
+    <h3></h3>
+    <form autocomplete="off">
+      <label>姓名<input name="customer_name" required maxlength="64"></label>
+      <label>手机号或邮箱<input name="contact_info" type="text" autocomplete="off" required maxlength="128"></label>
+      <label>备注（选填）<input name="remark" maxlength="255"></label>
+      <p class="notice" role="status"></p>
+      <div class="actions">
+        <button class="primary">核对报名信息</button>
+        <button type="button" class="secondary" hidden>返回修改</button>
+      </div>
+    </form>
+    <p role="status" class="receipt"></p>
+  </dialog>
+  <div id="companion"></div>
+</body>
+</html>

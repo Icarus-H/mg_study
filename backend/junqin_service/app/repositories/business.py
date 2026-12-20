@@ -146,6 +146,9 @@ def inbox(db, user, todos=False):
     )
     args = [user["user_id"]]
     if user["role_code"] == "student":
+        kind = "todo_type" if todos else "notification_type"
+        sql += f""" AND COALESCE({kind},'')<>'psych_alert'
+                    AND COALESCE(related_type,'')<>'student_psych_alert'"""
         # 通知收件人与业务归属都必须匹配，防止错误关联泄露其他学生的内容。
         for table in (LEAVE, TICKET, SCORE):
             sql += f""" AND (related_type IS NULL OR related_type<>%s OR EXISTS

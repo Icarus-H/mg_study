@@ -83,7 +83,7 @@ class Turn(BaseModel):
     answer: str
 
 
-class PortalChat(Chat):
+class ChatHistory(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     client_history: list[Message | Turn] = Field(default_factory=list)
 
@@ -93,3 +93,28 @@ class PortalChat(Chat):
         if value is None:
             return []
         return value[-10:] if isinstance(value, list) else value
+
+
+class ButlerChat(ChatHistory):
+    query: str = Field(min_length=1, max_length=4000)
+    language: str = Field(default="zh", max_length=16)
+    conversation_id: str = Field(default="", max_length=128)
+
+
+class PortalChat(ChatHistory, Chat):
+    entry_intent: (
+        Literal[
+            "general_chat",
+            "event_signup",
+            "contact_advisor",
+            "business_query",
+            "faq",
+            "course_recommend",
+            "leave",
+            "feedback",
+            "scores",
+            "academic",
+            "progress",
+        ]
+        | None
+    ) = None

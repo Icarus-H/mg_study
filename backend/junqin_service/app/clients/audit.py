@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from uuid import uuid4
 
 import httpx
 from fastapi import HTTPException
@@ -31,23 +32,36 @@ def reason_for_rejection(data):
 
 
 def remote(event):
+    headers = {}
+    if settings.junjie_audit_token:
+        headers["X-Audit-Token"] = settings.junjie_audit_token
     try:
         response = httpx.post(
-            settings.audit_url, json=event, timeout=4, trust_env=False
+            settings.audit_url,
+            json=event,
+            headers=headers,
+            timeout=settings.audit_timeout,
+            trust_env=False,
         )
         result = response.json()
+        data = result.get("data") if isinstance(result.get("data"), dict) else {}
         if result.get("code") == 4003:
-            raise HTTPException(403, "远程审计未通过")
-        response.raise_for_status()
-        if result["code"] != 0:
-            raise ValueError
-        data = result["data"]
-        if data["audit_status"] == "rejected":
-            raise HTTPException(
-                403, clean(data.get("audit_reason") or "远程审计未通过")
+            reason = (
+                data.get("audit_reason") or result.get("message") or "远程审计未通过"
             )
+            raise HTTPException(403, clean(reason))
+        if response.status_code >= 400:
+            response.raise_for_status()
+        if result.get("code") != 0:
+            raise ValueError
+        status = data["audit_status"]
+        if status in ("rejected", "pending"):
+            reason = data.get("audit_reason") or (
+                "独立审计待定，未放行" if status == "pending" else "远程审计未通过"
+            )
+            raise HTTPException(403, clean(reason))
         if (
-            data["audit_status"] != "approved"
+            status != "approved"
             or not data["audit_log_id"]
             or not data["audit_model"]
             or data["audit_model"] == event["primary_model"]
@@ -82,7 +96,28 @@ def audit(db, user, table, action, data, target_id=None, confirmed=False, invali
     if not settings.mock_base_services:
         if reason:
             raise HTTPException(409 if invalid else 403, reason)
-        remote({**event, "payload": payload})
+        event["request_id"] = f"junqin-{uuid4().hex[:24]}"
+        remote_payload = dict(payload)
+        remote_payload["operator_role"] = user["role_code"]
+        identity = f"operator_id={user['user_id']}，role_code={user['role_code']}"
+        if user.get("student_id"):
+            remote_payload["student_id"] = user["student_id"]
+            identity += f"，student_id={user['student_id']}"
+        if type(target_id) is int and target_id >= 1:
+            event["target_id"] = target_id
+            target = f"target_id={target_id}"
+        else:
+            target = "新建单条记录，落库后生成自增主键"
+        submission = (
+            "已完成人工预览二次确认"
+            if confirmed
+            else "用户本人表单直接提交（无批量或跨表操作）"
+        )
+        event["context_text"] = (
+            f"junqin_service 已核验调用方会话凭证、角色权限与行级归属（{identity}）。"
+            f"本次是对 {table} 的单行 {action} 写操作（{target}）。{submission}。"
+        )[:4000]
+        remote({**event, "payload": remote_payload})
         return None  # 远端独占日志写入，包括目标关联。
 
     logging.getLogger("uvicorn.error").info("[MOCK] 写前审计 %s %s", table, action)

@@ -4,7 +4,9 @@ set -euo pipefail
 
 LISTEN_PORT=${LISTEN_PORT:-80}
 TUNNEL_PORT=${TUNNEL_PORT:-18000}
+PUBLIC_WEB_MODE=${PUBLIC_WEB_MODE:-0}
 fail() { echo "$1" >&2; exit 1; }
+[[ $PUBLIC_WEB_MODE == 0 || $PUBLIC_WEB_MODE == 1 ]] || fail "PUBLIC_WEB_MODE must be 0 or 1."
 (( EUID == 0 )) || fail "Run as root."
 [[ ${PROXY_TOKEN:-} =~ ^[a-zA-Z0-9._~+/=-]+$ ]] || fail "Missing or invalid PROXY_TOKEN."
 for port in "$LISTEN_PORT" "$TUNNEL_PORT"; do
@@ -31,10 +33,40 @@ mkdir -p /etc/ssh/sshd_config.d
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 
-cat >"$stage/site" <<EOF
+tunnel_location() {
+    printf '    location %s {\n' "$1"
+    if [[ -n ${2:-} ]]; then
+        printf '        limit_req zone=%s burst=%s nodelay;\n' "$2" "$3"
+    fi
+    cat <<EOF
+        proxy_read_timeout 65s;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_pass http://127.0.0.1:${TUNNEL_PORT};
+    }
+
+EOF
+}
+
+render_site() {
+    if [[ $PUBLIC_WEB_MODE == 1 ]]; then
+        cat <<'EOF'
+limit_req_zone $binary_remote_addr zone=junqin_ai:10m rate=15r/m;
+limit_req_zone $binary_remote_addr zone=junqin_api:10m rate=120r/m;
+
+EOF
+    fi
+    cat <<EOF
 server {
     listen ${LISTEN_PORT} default_server;
     server_name _;
+EOF
+    if [[ $PUBLIC_WEB_MODE == 1 ]]; then
+        printf '    client_max_body_size 15m;\n    limit_req_status 429;\n'
+    fi
+    cat <<EOF
 
     location = /proxy-health {
         default_type text/plain;
@@ -55,36 +87,29 @@ server {
         proxy_pass https://qyapi.weixin.qq.com/;
     }
 
-    location /api/junqin/wecom/ {
-        proxy_read_timeout 65s;
-        proxy_set_header Host \$http_host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_pass http://127.0.0.1:${TUNNEL_PORT};
-    }
-
-    location /wechat_app/h5/ {
-        proxy_read_timeout 65s;
-        proxy_set_header Host \$http_host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_pass http://127.0.0.1:${TUNNEL_PORT};
-    }
-
-    location /junqin_web/assets/ {
-        proxy_read_timeout 65s;
-        proxy_set_header Host \$http_host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_pass http://127.0.0.1:${TUNNEL_PORT};
-    }
-
+EOF
+    tunnel_location /api/junqin/wecom/
+    if [[ $PUBLIC_WEB_MODE == 1 ]]; then
+        tunnel_location '= /api/junqin/portal/chat' junqin_ai 8
+        tunnel_location '= /api/junqin/dify/chat' junqin_ai 8
+        tunnel_location /api/ junqin_api 40
+        tunnel_location '= /'
+        tunnel_location '= /health'
+        tunnel_location /portal/
+        tunnel_location /workbench/
+        tunnel_location /arch/
+        tunnel_location /wechat_app/
+        tunnel_location /junqin_web/
+    else
+        tunnel_location /wechat_app/h5/
+        tunnel_location /junqin_web/assets/
+    fi
+    cat <<'EOF'
     location / { return 404; }
 }
 EOF
+}
+render_site >"$stage/site"
 printf 'ClientAliveInterval 30\nClientAliveCountMax 3\n' >"$stage/keepalive"
 
 # Only disable a conflicting stock package site. Leave custom sites alone.

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -22 600 332" fill="none" stroke="#123F36" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.3">
+  <defs>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 4 4 0" stroke-width=".75"/>
+    </pattern>
+    <pattern id="roof" width="5" height="4" patternUnits="userSpaceOnUse">
+      <path d="M1 0v4M3 0v4" stroke-width=".8"/>
+    </pattern>
+    <g id="window">
+      <path d="M0 0v-44a9 9 0 0 1 18 0V0zm3-1v-42a6 6 0 0 1 12 0v42" fill="url(#hatch)"/>
+      <path d="M9-49V0M3-40h12M3-27h12M3-14h12M-2 2h22M-2 5h22"/>
+    </g>
+    <g id="bay">
+      <path d="M0 0v-92h6V0M-2-83H8M-1-80h8M-1-7h8M-2-3H8" fill="#F7F4EA"/>
+      <use href="#window" x="13" y="-16"/>
+      <circle cx="22" cy="-79" r="4"/>
+    </g>
+    <g id="wing">
+      <path fill="url(#roof)" d="M0 0h166v-121H17L0-96z"/>
+      <path fill="#F7F4EA" d="M0-96h166V0H0z"/>
+      <path d="M-3-96h167M-2-93h166M17-124h148M-1-7h165M-1-4h165M0-88h166"/>
+      <use href="#bay"/><use href="#bay" x="38"/><use href="#bay" x="76"/><use href="#bay" x="114"/>
+    </g>
+    <g id="pillar">
+      <path d="M0 0h23v-5h-2v-4h-2v-87h2v-5h2v-4H0v4h2v5h2v87H2v4H0z" fill="#F7F4EA"/>
+      <path d="M2-5h19M2-9h19M2-96h19M2-101h19M7-94v83m3 0v-83m3 0v83m3 0v-83" stroke-width="1"/>
+    </g>
+    <g id="cypress">
+      <path fill="#F7F4EA" d="M0 0v-15C-20-20-13-61 0-112c14 59 19 93 0 97"/>
+      <path fill="url(#hatch)" d="M0-15C-20-20-13-61 0-112c-3 44 7 61 0 97" stroke="none"/>
+      <path d="M0 0v-75m0 50 9-16M0-37l-8-19M0-52l5-12M0-22l-6-13M0-46l-5-14"/>
+    </g>
+    <g id="trees">
+      <use href="#cypress" transform="translate(5) scale(.7 .66)"/>
+      <use href="#cypress" x="24"/>
+      <use href="#cypress" transform="translate(45) scale(.83 .78)"/>
+      <use href="#cypress" transform="translate(72) scale(1.05 1.17)"/>
+      <use href="#cypress" transform="translate(92) scale(.8 .66)"/>
+    </g>
+    <g id="sky" stroke-width=".8">
+      <path d="M0 0h116m-81-4h101m-83-4h23m15 0h13m-37-5h19M24 4h52m-3 4h52"/>
+    </g>
+    <path id="bird" d="M0 0q8-1 12 5 3-8 12-9" stroke-width="1.8"/>
+  </defs>
+  <circle cx="397" cy="124" r="92" fill="#EBC3A2" stroke="none"/>
+  <g opacity=".68"><use href="#sky" x="398" y="106"/><use href="#sky" x="65" y="122"/><use href="#sky" x="143" y="89"/><use href="#sky" x="469" y="136"/></g>
+  <use href="#bird" x="139" y="61"/><use href="#bird" transform="translate(178 46) scale(.72)"/><use href="#bird" transform="translate(193 68) scale(.55)"/>
+  <g transform="translate(0 -22)">
+  <path d="M300 72V6m0 5c15-9 29 12 49 4l-11 9 11 8c-21 7-32-14-49-4z" fill="#A23D2C"/>
+  <path fill="url(#hatch)" d="M258 94q26-11 37-47h10q11 36 37 47z"/>
+  <path d="M300 47v46m0-46q-4 29-22 46m22-46q4 29 22 46M294 44h12"/>
+  <path fill="#F7F4EA" d="M264 99h72v85h-72zM256 93h88v5h-88z"/>
+  <path d="M263 102h74m-72 4h70m-63 0v57m56-57v57m-59-57v57m62-57v57"/>
+  <circle cx="300" cy="128" r="19"/><circle cx="300" cy="128" r="16"/>
+  <path d="M300 114v2m0 24v2m-14-14h2m24 0h2m-22-6 8 6 6-10" stroke-width="2"/>
+  </g>
+  <use href="#wing" x="68" y="279"/><use href="#wing" transform="translate(532 279) scale(-1 1)"/>
+  <path fill="#F7F4EA" d="M189 171h222v108H189z"/>
+  <path fill="url(#hatch)" d="M193 177h214v101H193z"/>
+  <path fill="#F7F4EA" d="M274 280v-53a26 26 0 0 1 52 0v53z"/>
+  <path d="M280 279v-51a20 20 0 0 1 40 0v51zM300 208v71m-20-50h40m-39 5h38m-34 5h10v35h-10zm20 0h10v35h-10zM300 229l-14-14m14 14 14-14"/>
+  <use href="#pillar" x="191" y="279"/><use href="#pillar" x="218" y="279"/><use href="#pillar" x="245" y="279"/>
+  <use href="#pillar" x="332" y="279"/><use href="#pillar" x="359" y="279"/><use href="#pillar" x="386" y="279"/>
+  <path d="M174 169 300 128l126 41v5H174z" fill="#F7F4EA"/>
+  <path d="M189 169 300 135l111 34z" fill="#F7F4EA"/>
+  <path d="M216 165 300 141l84 24z" fill="url(#hatch)"/>
+  <circle cx="300" cy="156" r="9" fill="#F7F4EA"/><path d="m295 154 5 2 5-2v5l-5 2-5-2z" fill="#123F36"/>
+  <path d="M190 179h220m-219 4h218M67 280h466m-486 4h506M30 288h540m-557 4h577M0 296h600M74 300h451M110 304h93m26 0h183"/>
+  <path d="M185 279h230v4h6v4h6v4h7v5H166v-5h7v-4h6v-4h6z" fill="#F7F4EA"/>
+  <path d="M185 283h230m-236 4h242m-248 4h254"/>
+  <use href="#trees" x="12" y="287"/><use href="#trees" transform="translate(590 286) scale(-1 1.09)"/>
+</svg>

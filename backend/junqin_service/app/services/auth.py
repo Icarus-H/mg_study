@@ -4,8 +4,10 @@ from fastapi import HTTPException
 
 from app.core.auth import IDENTITY_FIELDS, MENUS, STAFF_ROLES, profile
 from app.core.config import settings
-from app.core.security import matches
+from app.core.security import hash_password, matches
 from app.repositories import accounts
+from app.repositories import portal as portal_repo
+from app.repositories.business import insert
 
 ACCOUNTS = {
     "student": "stu_zhangmingyu",
@@ -14,6 +16,120 @@ ACCOUNTS = {
     "manager": "manager_zhang",
     "admin": "admin",
 }
+
+
+DEMO_IDENTITIES = {
+    "portal": [
+        {
+            "role_code": "student",
+            "label": "正式学生 · 张明宇",
+            "hint": "体验学生中心与真实学业进度",
+        },
+        {
+            "role_code": "prospect",
+            "label": "注册潜客（演示）",
+            "hint": "体验潜客咨询与学籍激活",
+        },
+    ],
+    "workbench": [
+        {"role_code": "admin", "label": "系统管理员", "hint": "全部管理与集成对账视角"},
+        {
+            "role_code": "manager",
+            "label": "部门经理 · 张经理",
+            "hint": "团队管理、请假审批与客户研判",
+        },
+        {
+            "role_code": "team_leader",
+            "label": "班主任 · 林班主任",
+            "hint": "待办、助手与请假审批",
+        },
+        {
+            "role_code": "employee",
+            "label": "留学顾问 · 陈顾问",
+            "hint": "日常待办与助手办理",
+        },
+    ],
+}
+
+
+def demo_options():
+    enabled = bool(settings.demo_quick_login or settings.demo_enabled)
+    return {
+        "demo_enabled": settings.demo_enabled,
+        "quick_login_enabled": enabled,
+        "demo_identities": DEMO_IDENTITIES
+        if enabled
+        else {"portal": [], "workbench": []},
+    }
+
+
+def demo_prospect(db):
+    user = accounts.find_account(db, username="demo_prospect")
+    if user and user["role_code"] == "prospect":
+        return user
+
+    # 与官网注册串行化，拿锁后复查并发创建、转正及停用账号占用的用户名。
+    role_id = portal_repo.lock_role(db, "prospect")
+    index = 1
+    while True:
+        username = "demo_prospect" if index == 1 else f"demo_prospect_{index}"
+        db.execute("SELECT id FROM sys_user WHERE username=%s", (username,))
+        row = db.fetchone()
+        if not row:
+            break
+        user = accounts.find_by_id(db, row["id"])
+        if (
+            user
+            and user["role_code"] == "prospect"
+            and (
+                index == 1
+                or (
+                    user["real_name"] == "林演示"
+                    and "13900009901" <= (user["phone"] or "") <= "13900009999"
+                )
+            )
+        ):
+            return user
+        index += 1
+
+    for number in range(1, 100):
+        phone = f"139000099{number:02d}"
+        if not accounts.phone_taken(db, phone):
+            break
+    else:
+        raise HTTPException(503, "演示手机号已用尽")
+    user_id = insert(
+        db,
+        "sys_user",
+        {
+            "username": username,
+            "real_name": "林演示",
+            "user_type": "student",
+            "role_id": role_id,
+            "phone": phone,
+            "contact_info": phone,
+            "password_hash": hash_password(secrets.token_urlsafe(18)),
+        },
+    )
+    return accounts.find_by_id(db, user_id)
+
+
+def demo_login(db, role_code, portal_scope):
+    if not (settings.demo_quick_login or settings.demo_enabled):
+        raise HTTPException(403, "未启用演示快捷登录")
+    if portal_scope == "portal":
+        if role_code not in ("student", "prospect"):
+            raise HTTPException(403, "教职工账号请前往内部员工工作台登录")
+    elif portal_scope != "workbench" or role_code not in STAFF_ROLES:
+        raise HTTPException(403, "非内部员工账号，请前往官网入口登录")
+
+    if role_code == "prospect":
+        user = demo_prospect(db)
+    else:
+        user = accounts.find_account(db, username=ACCOUNTS[role_code])
+    if not user or user["role_code"] != role_code:
+        raise HTTPException(404, "演示账号未初始化")
+    return issue(db, user, "demo_switch")
 
 
 def verify_context(db, token, required_permission, include_profile):
@@ -97,3 +213,8 @@ def login(db, data):
     if data.portal_scope == "workbench" and user["role_code"] not in STAFF_ROLES:
         raise HTTPException(403, "非内部员工账号，请前往官网入口登录")
     return issue(db, user, data.login_channel)
+
+
+def logout(db, token):
+    accounts.revoke_session(db, token)
+    return {"revoked": True}

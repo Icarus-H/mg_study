@@ -158,10 +158,7 @@ def test_leave_lifecycle_and_concurrency(client, headers):
         == "cancelled"
     )
     notices = ok(client.get(API + "/notifications", headers=s))
-    assert any(
-        n["target_url"] == f"/wechat_app/h5/?view=leave&id={results[0]['id']}"
-        for n in notices
-    )
+    assert any(n["target_url"] == "/portal/#student/leave" for n in notices)
     with transaction() as db:
         db.execute(
             "SELECT connector_code FROM integration_sync_log WHERE biz_type='student_admin_service' AND biz_id=%s",
@@ -429,3 +426,34 @@ def test_inbox_checks_student_ownership(client, headers):
         row["title"] for row in ok(client.get(API + "/notifications", headers=student))
     }
     assert "本人记录" in titles and "其他学生记录" not in titles
+
+
+@pytest.mark.parametrize("role", ["student", "employee", "admin"])
+def test_inbox_psych_alerts_hidden_only_from_students(client, headers, role):
+    identity = headers(role)
+    uid = ok(client.get(API + "/auth/me", headers=identity))["user_id"]
+    rows = [
+        (uid, "psych_alert", None, "敏感类型"),
+        (uid, "custom", "student_psych_alert", "敏感关联"),
+        (uid, "custom", None, "公开事项"),
+    ]
+    with transaction() as db:
+        db.executemany(
+            """INSERT INTO todo_item (assignee_id,todo_type,related_type,title)
+               VALUES (%s,%s,%s,%s)""",
+            rows,
+        )
+        db.executemany(
+            """INSERT INTO notification_log (user_id,notification_type,related_type,title,content)
+               VALUES (%s,%s,%s,%s,'通知')""",
+            rows,
+        )
+    for path in ("/todos", "/notifications"):
+        items = ok(client.get(API + path, headers=identity))
+        titles = {item["title"] for item in items}
+        assert "公开事项" in titles
+        if role == "student":
+            assert "psych_alert" not in str(items)
+            assert titles.isdisjoint({"敏感类型", "敏感关联"})
+        else:
+            assert {"敏感类型", "敏感关联"} <= titles

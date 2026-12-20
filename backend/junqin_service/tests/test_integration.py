@@ -1,6 +1,7 @@
 """End-to-end outbox tests with the real MySQL queue and a manually ticked worker."""
 
 import hashlib
+import json
 import secrets
 from time import monotonic, sleep
 from unittest.mock import Mock
@@ -8,6 +9,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
+from app.adapters.base import BaseConnectorAdapter, DeliveryFailure
 from app.clients.notification import notify
 from app.core.config import settings
 from app.core.db import transaction
@@ -127,7 +129,18 @@ def test_local_notification_bridge(client, headers, channel, code):
         assert row["status"] == "sent" and row["send_time"] and not row["retry_count"]
 
 
-def test_remote_notification_after_commit(client, headers, monkeypatch):
+@pytest.mark.parametrize(
+    ("related_id", "target_url", "optional"),
+    [
+        (None, None, {}),
+        (0, "/wechat_app/", {"target_url": "/wechat_app/"}),
+        (-1, "  ", {}),
+        (5, "", {"related_id": 5}),
+    ],
+)
+def test_remote_notification_after_commit(
+    client, headers, monkeypatch, related_id, target_url, optional
+):
     while process_one():
         pass
     uid = client.get("/api/junqin/auth/me", headers=headers("student")).json()["data"][
@@ -140,9 +153,27 @@ def test_remote_notification_after_commit(client, headers, monkeypatch):
     )
     monkeypatch.setattr(settings, "mock_base_services", False)
     monkeypatch.setattr(settings, "notification_url", "https://notify.invalid/send")
+    monkeypatch.setattr(settings, "wenhao_notify_key", secrets.token_hex())
     monkeypatch.setattr(httpx, "post", remote)
+    expected = {
+        "user_id": uid,
+        "title": "服务进度",
+        "content": "完成",
+        "related_type": "demo",
+        "notification_type": "business",
+        "channels": ["wechat"],
+        **optional,
+    }
     with transaction() as db:
-        job_id = notify(db, uid, "服务进度", "完成", "demo", uid, "wechat")
+        job_id = notify(
+            db, uid, "服务进度", "完成", "demo", related_id, "wechat", target_url
+        )
+        db.execute(
+            "SELECT request_payload, idempotency_key FROM integration_sync_log WHERE id=%s",
+            (job_id,),
+        )
+        job = db.fetchone()
+        assert json.loads(job["request_payload"]) == expected
         db.execute(
             "SELECT id FROM notification_log WHERE title='服务进度' AND related_type='demo'"
         )
@@ -153,9 +184,61 @@ def test_remote_notification_after_commit(client, headers, monkeypatch):
     assert _finish(job_id)["status"] == "success"
     remote.assert_called_once()
     assert remote.call_args.args == (settings.notification_url,)
-    assert remote.call_args.kwargs["headers"]["Idempotency-Key"]
-    assert remote.call_args.kwargs["json"]["user_id"] == uid
-    assert remote.call_args.kwargs["json"]["channels"] == ["wechat"]
+    request = remote.call_args.kwargs
+    key = job["idempotency_key"]
+    assert key and request["headers"]["Idempotency-Key"] == key
+    assert request["headers"]["X-Service-Key"] == settings.wenhao_notify_key
+    assert request["json"] == {**expected, "idempotency_key": key}
+
+
+@pytest.mark.parametrize(
+    ("status", "details"),
+    [
+        ("sent", ["sent"]),
+        ("pending", []),
+        ("pending", ["pending"]),
+        ("partial", ["sent", "pending"]),
+        ("failed", ["sent"]),
+        ("sent", ["failed"]),
+        ("partial", ["pending", "failed"]),
+    ],
+)
+def test_remote_notification_receipt(monkeypatch, caplog, status, details):
+    data = {"send_status": status, "deliveries": [{"send_status": s} for s in details]}
+    remote = Mock(return_value=httpx.Response(200, json={"code": 0, "data": data}))
+    monkeypatch.setattr(httpx, "post", remote)
+    monkeypatch.setattr(settings, "wenhao_notify_key", "")
+    adapter = BaseConnectorAdapter({"timeout_ms": 300}, 0)
+    # Existing jobs can still contain a blank URL.
+    payload = {"target_url": "  " if details else None}
+    if status == "failed" or "failed" in details:
+        with pytest.raises(DeliveryFailure, match="通知中心投递失败"):
+            adapter.deliver("key", "remote_notify", 0, payload)
+    else:
+        adapter.deliver("key", "remote_notify", 0, payload)
+        if "pending" in details:
+            assert any(record.levelname == "WARNING" for record in caplog.records)
+    assert "target_url" not in remote.call_args.kwargs["json"]
+    assert "X-Service-Key" not in remote.call_args.kwargs["headers"]
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        [],
+        {"code": 1, "data": {"send_status": "sent"}},
+        {"code": 0, "data": []},
+        {"code": 0, "data": {}},
+        {"code": 0, "data": {"send_status": "partial", "deliveries": []}},
+    ],
+)
+def test_remote_notification_invalid_response(monkeypatch, result):
+    monkeypatch.setattr(
+        httpx, "post", Mock(return_value=httpx.Response(200, json=result))
+    )
+    adapter = BaseConnectorAdapter({"timeout_ms": 300}, 0)
+    with pytest.raises(DeliveryFailure, match="通知中心未接受消息"):
+        adapter.deliver("key", "remote_notify", 0, {})
 
 
 def test_wechat_signature(client, monkeypatch):
@@ -180,8 +263,6 @@ def test_wechat_signature(client, monkeypatch):
 
 
 def test_connector_auth_and_mapping(monkeypatch):
-    from app.adapters.base import BaseConnectorAdapter
-
     config = {
         "mode": "REMOTE_HTTP",
         "connector_code": "crm",

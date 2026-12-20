@@ -1,5 +1,6 @@
 """Each call is one attempt. The SQL outbox owns deduplication, leases and backoff."""
 
+import logging
 from dataclasses import dataclass
 from http.client import HTTPException as TransportError
 from time import monotonic, sleep
@@ -52,6 +53,10 @@ class BaseConnectorAdapter:
         elapsed = round((monotonic() - started) * 1000)
         if not error:
             return Attempt("success", elapsed, None, 0)
+        if biz_type == "remote_notify":
+            logging.getLogger("uvicorn.error").warning(
+                "M0-08 通知异常 #%s 第 %s 次尝试，%s", biz_id, self.retry_count + 1, error
+            )
         if self.retry_count < self.config["max_retries"]:
             delay = 100_000 * 2 ** min(self.retry_count, 8)
             return Attempt("retrying", elapsed, error, delay)
@@ -70,12 +75,14 @@ class BaseConnectorAdapter:
         if behavior == "error":
             raise DeliveryFailure("已注入通道故障")
 
-    def _post(self, endpoint, key, body, token=None):
+    def _post(self, endpoint, key, body, token=None, extra_headers=None):
         if not endpoint:
             raise DeliveryFailure("未配置目标地址")
         headers = {"Idempotency-Key": key}
         if token:
             headers["Authorization"] = f"Bearer {token}"
+        if extra_headers:
+            headers.update(extra_headers)
         response = httpx.post(
             endpoint,
             headers=headers,
@@ -90,9 +97,39 @@ class BaseConnectorAdapter:
 
     def deliver(self, key, biz_type, biz_id, payload):
         if biz_type == "remote_notify":
-            result = self._post(settings.notification_url, key, payload).json()
-            if result["code"] != 0 or result["data"]["send_status"] == "failed":
+            body = {**payload, "idempotency_key": key}
+            if not (body.get("target_url") or "").strip():
+                body.pop("target_url", None)
+            headers = {}
+            if settings.wenhao_notify_key:
+                headers["X-Service-Key"] = settings.wenhao_notify_key
+            result = self._post(
+                settings.notification_url, key, body, extra_headers=headers
+            ).json()
+            if (
+                not isinstance(result, dict)
+                or result.get("code") != 0
+                or not isinstance(data := result.get("data"), dict)
+            ):
                 raise DeliveryFailure("通知中心未接受消息")
+            send_status = data.get("send_status")
+            deliveries = data.get("deliveries")
+            statuses = []
+            if isinstance(deliveries, list) and deliveries:
+                statuses = [
+                    item.get("send_status") if isinstance(item, dict) else None
+                    for item in deliveries
+                ]
+            if send_status == "failed" or "failed" in statuses:
+                raise DeliveryFailure("通知中心投递失败")
+            if (
+                send_status not in ("sent", "pending", "partial")
+                or (send_status == "partial" and not statuses)
+                or any(status not in ("sent", "pending") for status in statuses)
+            ):
+                raise DeliveryFailure("通知中心未接受消息")
+            if "pending" in statuses:
+                logging.getLogger("uvicorn.error").warning("通知中心已受理，等待投递")
         elif self.config["mode"] == "REMOTE_HTTP":
             token = None
             if self.config["auth_type"] != "none":

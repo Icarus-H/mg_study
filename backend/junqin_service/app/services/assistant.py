@@ -15,8 +15,12 @@ from app.repositories import preview
 from app.repositories.business import LEAVE, SCORE, TICKET, records, students
 from app.repositories.clean import clean
 from app.schemas import business as schema
-from app.services import business
+from app.services import business, slots
+from app.services.signup import decision
 
+H5_LINK = re.compile(
+    r"(?:https?://[\w.:-]+)?/wechat_app/h5/\?view=[a-zA-Z0-9_&=%+.:/?~-]+"
+)
 LISTS = {"leave_list": LEAVE, "feedback_list": TICKET, "score_list": SCORE}
 CREATES = {
     "leave_create": (LEAVE, schema.Leave, "申请请假"),
@@ -57,7 +61,7 @@ def help_text(actions):
     if "leave_preview" in actions:
         text += "输入「同意请假 #单号」查看审批预览。"
     if "feedback_update" in actions:
-        text += "可在综管页跟进负责的工单。"
+        text += "可输入「接单 工单 #单号」或「解决工单 #单号 方案」。"
     return text
 
 
@@ -85,7 +89,7 @@ def listing(db, user, table, status=None):
 
 def confirm(db, user, token):
     saved = preview.pending(db, token)
-    if not saved["chat"]:
+    if not saved["chat"] or saved["action"].startswith("collect:"):
         raise HTTPException(409, "请返回原表单确认")
     action, item_id, params = saved["action"], saved["id"], saved["params"]
     intent = {"approve": "leave_preview", "correct": "score_preview"}.get(
@@ -105,12 +109,14 @@ def confirm(db, user, token):
     preview.consume(db, token, action, item_id, params, None, chat=True)
     if action in CREATES:
         table, model, _ = CREATES[action]
-        return business.create(db, user, table, model(**params))
+        return business.create(db, user, table, model(**params), confirmed=True)
     model, op, _ = UPDATES[action]
     data = model(**params)
     if action.startswith("leave_"):
-        return business.leave_end(db, user, item_id, data, op == "cancel")
-    return business.ticket_change(db, user, item_id, data, op)
+        return business.leave_end(
+            db, user, item_id, data, op == "cancel", confirmed=True
+        )
+    return business.ticket_change(db, user, item_id, data, op, confirmed=True)
 
 
 def draft(db, token, action, item_id, data, title):
@@ -136,7 +142,7 @@ def execute(db, user, token, action, params, query):
         preview.cancel_chat(db, token)
         return "已取消本次操作。"
     if action == "confirm":
-        if query != "确认":
+        if decision(query) != "confirm":
             raise HTTPException(422, "请单独回复「确认」")
         row = confirm(db, user, token)
         return f"已确认并更新记录 #{row['id']}。"
@@ -179,6 +185,11 @@ def execute(db, user, token, action, params, query):
             raise HTTPException(403, "只可处理已升级工单")
     else:
         require(user, "student", "admin")
+    if action == "leave_cancel" and not args.get("cancel_reason"):
+        # 学生工作流的撤销槽位只传单号，显式事由仍在原句中。展示后再确认。
+        reason = re.search(r"(?:撤销|取消)(?:事由|原因)\s*[是为：:]\s*(.+)", query)
+        if reason:
+            args["cancel_reason"] = reason[1].strip()
     model, _, title = UPDATES[action]
     return draft(db, token, action, item_id, model(**args), f"{title} #{item_id}")
 
@@ -198,7 +209,10 @@ def local_topics(token, query, actions):
             topics = queued
         else:
             topics = dict.fromkeys(
-                re.findall("工单|请假|成绩", query.replace("投诉", "工单"))
+                re.findall(
+                    "工单|请假|成绩",
+                    query.replace("投诉", "工单").replace("反馈", "工单"),
+                )
             )
         permitted = [name for name in topics if TOPICS[name] in actions]
         if len(permitted) > 1:
@@ -208,50 +222,141 @@ def local_topics(token, query, actions):
         return permitted
 
 
+def card(db, user, saved, summary, question=None):
+    action = {"approve": "leave_preview", "correct": "score_preview"}.get(
+        saved["action"], saved["action"]
+    ).removeprefix("collect:")
+    values = clean(saved["params"])
+    fields = {}
+    if saved["id"]:
+        fields["编号"] = saved["id"]
+        table = (
+            LEAVE
+            if action.startswith("leave")
+            else SCORE
+            if action == "score_preview"
+            else TICKET
+        )
+        row = business.detail(db, user, table, saved["id"])
+        for key in (
+            "student_name",
+            "reason",
+            "start_time",
+            "end_time",
+            "title",
+            "course_name",
+        ):
+            if row.get(key):
+                fields["学生" if key == "student_name" else slots.LABELS[key]] = clean(
+                    str(row[key])
+                )
+    for k, v in values.items():
+        if k in slots.LABELS and v not in (None, "", []):
+            fields[slots.LABELS[k]] = CHOICES[k][v] if k in CHOICES else str(v)
+    if action == "feedback_create" and not question:
+        info = business.summarize(values["content"], user["user_id"])
+        fields.update({"摘要": info["summary"], "类别": info["category"]})
+    hint = (
+        "回复「取消」可放弃本次办理。"
+        if question
+        else "请在 5 分钟内回复「确认」或「取消」。"
+    )
+    return {
+        "action_type": action,
+        "stage": "collecting" if question else "awaiting_confirm",
+        "summary": clean(summary.split("\n")[0]),
+        "fields": fields,
+        "confirm_hint": hint,
+        "revision": saved["digest"],
+    }
+
+
 def chat(db, user, token, body):
     actions = allowed_actions(user["capabilities"])
     if not actions:
         raise HTTPException(403, "当前身份没有此操作权限")
+    query = body.query.strip()
+    current = preview.chat_state(db, token)
+    revision = (body.pending_action or {}).get("revision")
+    if revision and (not current or revision != current["digest"]):
+        raise HTTPException(409, "预览已更换或失效，请重新办理")
+    response = {
+        "source": "local_rule",
+        "conversation_id": None,
+        "followups": [],
+        "visible_menus": user["visible_menus"],
+    }
+    cmd = decision(query)
+    collecting = current and current["action"].startswith("collect:")
+    if cmd:
+        local_topics(token, "", actions)
+        if cmd == "confirm" and collecting:
+            return {
+                **response,
+                "answer": "请先补齐信息，再确认。",
+                "pending_action": card(db, user, current, "请继续补齐信息。", True),
+            }
+        # 只消费本会话中已校验的预览。确认不再转发模型，避免超时重放。
+        if revision:
+            locked = preview.pending(db, token)
+            if locked["digest"] != revision:
+                raise HTTPException(409, "预览已更换，请重新核对")
+        return {**response, "answer": command(db, user, token, cmd, {}, query)}
+
+    action = (
+        current["action"].removeprefix("collect:")
+        if collecting
+        else slots.intent(query)
+    )
+    if (
+        query in ("请假", "反馈", "投诉")
+        and user["role_code"] != "student"
+        and not collecting
+    ):
+        action = None
+    if action and action not in actions:
+        raise HTTPException(403, "当前身份没有此操作权限")
     params = {
         "inputs": {"session_token": token},
         "user": f"uid_{user['user_id']}",
-        "query": clean(body.query),
+        "query": clean(query),
     }
     if body.conversation_id:
         params["conversation_id"] = body.conversation_id
     result = invoke("chat-messages", settings.dify_chat_api_key, params)
     answer = result.get("answer")
-    if isinstance(answer, str) and (answer := strip_think(answer)):
+    remote = clean(strip_think(answer)) if isinstance(answer, str) else ""
+    saved = preview.chat_state(db, token)
+    if remote:
+        response.update(source="dify", conversation_id=result.get("conversation_id"))
+    if saved and saved != current and not saved["action"].startswith("collect:"):
         local_topics(token, "", actions)
-        return {
-            "source": "dify",
-            "answer": clean(answer),
-            "conversation_id": result.get("conversation_id"),
-        }
-    query = body.query.strip()
-    answer = help_text(actions)
-    # 远端可能已完成写入但回执丢失。仅未配置 Dify 时启用本地确认。
-    local = not settings.dify_chat_api_key
-    followups = []
-    approval = re.fullmatch(
-        r"同意(?:编号为)?\s*#?(\d+)\s*(?:的)?请假|同意请假\s*#?(\d+)", query
-    )
-    if local and "leave_preview" in actions and approval:
+        title = remote or "请核对本次办理信息"
+        pending = card(db, user, saved, title)
+    elif action:
         local_topics(token, "", actions)
-        answer = command(
-            db,
-            user,
-            token,
-            "leave_preview",
-            {"id": approval.group(1) or approval.group(2), "status": "approved"},
-            query,
-        )
-    elif local and query == "确认":
-        answer = command(db, user, token, "confirm", {}, query)
-    elif query == "取消":
+        values = current["params"] if collecting else {}
+        question = slots.collect(action, values, query)
+        if question:
+            preview.save(db, token, "collect:" + action, None, values, chat=True)
+            pending = card(db, user, preview.chat_state(db, token), question, True)
+            # 缺项以服务端草稿为准，保留企微生成办理卡片所需的站内路径。
+            answer = question + "\n" + pending["confirm_hint"]
+            if link := H5_LINK.search(remote):
+                answer += "\n" + link[0]
+            return {
+                **response,
+                "answer": answer,
+                "pending_action": pending,
+            }
+        title = command(db, user, token, action, values, query)
+        pending = card(db, user, preview.chat_state(db, token), title)
+        response["source"] = "local_rule"
+    elif remote:
         local_topics(token, "", actions)
-        answer = command(db, user, token, "cancel", {}, query)
+        return {**response, "answer": remote}
     else:
+        answer = help_text(actions)
         intents = local_topics(token, query, actions)
         if intents:
             preview.cancel_chat(db, token)
@@ -259,15 +364,17 @@ def chat(db, user, token, body):
             answer = command(
                 db, user, token, TOPICS[intents[0]], {"status": status}, query
             )
-            followups = intents[1:]
-            if followups:
-                answer += "\n回复「继续」即可办理下一项：" + followups[0] + "。"
+            response["followups"] = intents[1:]
+            if len(intents) > 1:
+                answer += "\n回复「继续」即可办理下一项：" + intents[1] + "。"
         elif query == "继续":
             answer = "暂无待继续的事项。"
+        return {**response, "answer": answer}
+    details = "\n".join(f"{k}：{v}" for k, v in pending["fields"].items())
     return {
-        "source": "local_rule",
-        "answer": answer,
-        "conversation_id": None,
-        "followups": followups,
-        "visible_menus": user["visible_menus"],
+        **response,
+        "answer": f"{pending['summary']}\n{details}\n{pending['confirm_hint']}",
+        "pending_action": pending,
+        "preview": pending["fields"],
+        "pending_confirmation": True,
     }

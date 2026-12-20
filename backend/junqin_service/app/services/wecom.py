@@ -7,7 +7,7 @@ from collections import OrderedDict
 from pathlib import Path
 from threading import Lock
 from time import monotonic
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 from fastapi import HTTPException
@@ -25,16 +25,18 @@ from app.repositories import integration as repo
 from app.repositories.business import LEAVE, TICKET, inbox, records
 from app.repositories.clean import clean
 from app.schemas.dify import Chat
-from app.services import assistant, auth, wecom_media
+from app.services import assistant, auth, signup, wecom_media
 from app.services import wecom_portal as portal
 
 logger = logging.getLogger(__name__)
 _roles = {
+    "访客": "visitor",
+    "潜客": "prospect",
     "张明宇": "student",
+    "陈顾问": "employee",
     "林班主任": "team_leader",
     "张经理": "manager",
     "管理员": "admin",
-    "陈顾问": "employee",
 }
 _role_names = {
     "prospect": "注册潜客",
@@ -57,7 +59,6 @@ _features = {
     "integration.manage": "集成管理",
     "assistant.chat": "智能问答",
 }
-_h5 = re.compile(r"/wechat_app/h5/\?view=[a-zA-Z0-9_&=%-]+")
 _changed = "绑定或登录状态已变更，请重新发送。"
 # 同一成员的切换、对话及媒体消息串行执行。
 _locks = [Lock() for _ in range(64)]
@@ -100,15 +101,17 @@ def exchange_h5_ticket(db, ticket):
     result = auth.issue(db, account, "wecom_h5")
     result["identity"] = {k: result[k] for k in IDENTITY_FIELDS}
     result["view"] = entry["view"]
+    result["target_path"], result["target_hash"] = _web_target(result, entry["view"])
     return result
 
 
-def _after_bind(sender, uid):
-    _sessions.pop(uid, None)
+def _after_bind(sender, *user_ids):
+    for uid in user_ids:
+        _sessions.pop(uid, None)
     with _state_lock:
         _pending.pop(sender, None)
         for key, entry in list(_tickets.items()):
-            if entry["sender"] == sender or entry["user_id"] == uid:
+            if entry["sender"] == sender or entry["user_id"] in user_ids:
                 del _tickets[key]
 
 
@@ -116,15 +119,25 @@ def _switch(sender, name):
     role = _roles.get(name)
     if not role:
         return "可切换的演示身份有" + "、".join(_roles) + "。"
+    if role == "visitor":
+        with transaction() as db:
+            uid = repo.unbind_wecom(db, sender)
+        _after_bind(sender, uid)
+        if uid is None:
+            return "当前已是访客身份，可以直接开始留学咨询。"
+        return "已切回未绑定访客身份，可以开始新的留学咨询对话。"
     with transaction() as db:
-        account = accounts.find_account(db, username=auth.ACCOUNTS[role])
-        if (
-            not account
-            or account["role_code"] != role
-            or not repo.bind_wecom(db, account["user_id"], sender)
-        ):
+        account = (
+            auth.demo_prospect(db)
+            if role == "prospect"
+            else accounts.find_account(db, username=auth.ACCOUNTS[role])
+        )
+        if not account or account["role_code"] != role:
             return "演示账号不可用。"
-    _after_bind(sender, account["user_id"])
+        affected = repo.bind_wecom(db, account["user_id"], sender)
+        if not affected:
+            return "演示账号不可用。"
+    _after_bind(sender, *affected)
     return f"已切换为{name}，可以开始新的对话。"
 
 
@@ -157,9 +170,10 @@ def _bind(sender, text):
         account = accounts.find_account(db, phone=phone)
         if not account or not accounts.consume_code(db, phone, match[2]):
             return "验证码错误或已过期，请核对后重试。"
-        if not repo.bind_wecom(db, account["user_id"], sender):
+        affected = repo.bind_wecom(db, account["user_id"], sender)
+        if not affected:
             raise HTTPException(403, "账号不可用，请联系管理员。")
-    _after_bind(sender, account["user_id"])
+    _after_bind(sender, *affected)
     return "绑定成功。\n" + _home(profile(account))
 
 
@@ -226,15 +240,23 @@ def _binding_help(*, show_switch=False):
     text = "请联系管理员绑定账号。"
     if settings.demo_enabled and settings.sms_test_code:
         text = "发送「绑定 11位手机号」，再发送「验证 6位验证码」。"
-    if show_switch and settings.demo_enabled:
-        text += "\n演示切换：发送「切换 姓名」，可选" + "、".join(_roles) + "。"
+    if show_switch and (settings.demo_enabled or settings.demo_quick_login):
+        text += (
+            "\n演示切换：发送「切换 姓名」，可选"
+            + "、".join(_roles)
+            + "。发送「解绑」可切回访客。"
+        )
     return text
 
 
-def _extra_chat(flow, query, uid, token):
+def _extra_chat(flow, query, uid, token, conversation_id=None):
+    return _extra_chat_result(flow, query, uid, token, conversation_id)["answer"]
+
+
+def _extra_chat_result(flow, query, uid, token, conversation_id=None):
     flow_id = flow["flow_id"]
     if not _available(flow_id, flow):
-        return f"【{flow['name']} · 预留】\n{flow['placeholder_reply']}"
+        return {"answer": f"【{flow['name']} · 预留】\n{flow['placeholder_reply']}"}
     if flow.get("kind") == "dify_workflow":
         outputs = dify.workflow(
             settings.wecom_flow_keys[flow_id],
@@ -242,26 +264,32 @@ def _extra_chat(flow, query, uid, token):
             {flow.get("input_field", "text"): clean(query)},
         )
         if answer := dify.workflow_answer(outputs):
-            return answer
+            return {"answer": answer}
     else:
+        params = {
+            "inputs": {"session_token": token, "flow_id": flow_id},
+            "user": f"uid_{uid}",
+            "query": clean(query),
+        }
+        if conversation_id and token:
+            params["conversation_id"] = conversation_id
         response = dify.invoke(
-            "chat-messages",
-            settings.wecom_flow_keys[flow_id],
-            {
-                "inputs": {"session_token": token, "flow_id": flow_id},
-                "user": f"uid_{uid}",
-                "query": clean(query),
-            },
+            "chat-messages", settings.wecom_flow_keys[flow_id], params
         )
         answer = response.get("answer")
         if isinstance(answer, str) and (answer := dify.strip_think(answer)):
-            return clean(answer)
-    return f"{flow['name']}暂时无法响应，请稍后重试。"
+            return {
+                "answer": clean(answer),
+                "conversation_id": response.get("conversation_id"),
+            }
+    return {"answer": f"{flow['name']}暂时无法响应，请稍后重试。"}
 
 
 def _chat(sender, text):
-    if settings.demo_enabled and text.startswith("切换 "):
-        return _switch(sender, text[3:].strip())
+    if (settings.demo_enabled or settings.demo_quick_login) and (
+        text.startswith("切换 ") or text == "解绑"
+    ):
+        return _switch(sender, "访客" if text == "解绑" else text[3:].strip())
     if re.match(r"^(绑定|验证)(\s|[0-9]|$)", text):
         return _bind(sender, text)
     with transaction() as db:
@@ -270,6 +298,12 @@ def _chat(sender, text):
         role = user["role_code"] if user else "prospect"
         uid = user["user_id"] if user else None
         module = None
+        if role == "prospect":
+            result = signup.turn(
+                db, repo.conversation_key(sender, uid), text, wecom=True, uid=uid or 0
+            )
+            if result:
+                return result["answer"]
         if text.isdecimal():
             items = _presets(role)
             index = int(text) if len(text) <= 2 else 0
@@ -295,13 +329,19 @@ def _chat(sender, text):
             _sessions[uid] = (key, token)
         if main:
             body = Chat(query=text, conversation_id=repo.wecom_conversation(db, key))
+        else:
+            conversation_id = (
+                repo.wecom_conversation(db, key)
+                if flow.get("kind") != "dify_workflow"
+                else None
+            )
 
     # Dify 通过独立连接回调鉴权，必须先提交新会话。
     with transaction() as db:
         if main:
             result = assistant.chat(db, user, token, body)
         else:
-            result = {"answer": _extra_chat(flow, text, uid, token)}
+            result = _extra_chat_result(flow, text, uid, token, conversation_id)
         if repo.wecom_userid(db, uid) != sender or not accounts.session_user(db, token):
             return _changed
         if conversation := result.get("conversation_id"):
@@ -309,17 +349,45 @@ def _chat(sender, text):
     return clean(dify.strip_think(result["answer"]))
 
 
-def _send_h5(sender, user, view, title, description, attachment=""):
-    base = settings.wecom_public_url.rstrip("/")
-    if not base:
-        wecom.send_text(sender, f"{title}\n{description}\n请登录工作台办理。")
+def _web_target(user, view):
+    role = user["role_code"]
+    if role == "prospect":
+        return "/portal/", "#account"
+    if view == "upload":
+        view = "feedback"
+    if role == "student":
+        if view in ("butler", "chat"):
+            return "/portal/", "#student/butler"
+        page = view if view in ("leave", "feedback", "scores") else "overview"
+        return "/portal/", f"#student/{page}"
+    if view in ("leave", "feedback", "scores"):
+        return "/workbench/", f"#manage/{view}"
+    return "/workbench/", "#assistant" if view in ("assistant", "chat") else "#today"
+
+
+def _web_url(user, view, attachment="", item_id=None, *, ticket=""):
+    path, fragment = _web_target(user, view)
+    params = {"wecom_ticket": ticket} if ticket else {}
+    if user["role_code"] != "prospect":
+        if attachment:
+            params["attach"] = attachment
+        if item_id is not None:
+            params["id"] = item_id
+    query = "?" + urlencode(params) if params else ""
+    return settings.wecom_public_url.rstrip("/") + path + query + fragment
+
+
+def _send_h5(sender, user, view, title, description, attachment="", item_id=None):
+    if not settings.wecom_public_url.rstrip("/"):
+        wecom.send_text(sender, f"{title}\n{description}\n请登录网页办理。")
         return
-    params = {"view": view}
+    ticket = ""
     if settings.wecom_h5_bridge_enabled:
-        params["ticket"] = create_h5_ticket(user["user_id"], sender, view)
-    if attachment:
-        params["attach"] = attachment
-    url = f"{base}/wechat_app/h5/?{urlencode(params)}"
+        ticket = create_h5_ticket(user["user_id"], sender, view)
+    url = _web_url(user, view, attachment, item_id, ticket=ticket)
+    if len(description.encode()) > 512:
+        wecom.send_text(sender, description)
+        description = "点击查看详情"
     if settings.wecom_card_mode == "rich":
         card = {
             "card_type": "text_notice",
@@ -497,11 +565,26 @@ def _handle(sender, process, *args):
 
 def _text(sender, text):
     answer = _chat(sender, text)
-    link = _h5.search(answer)
-    if link and settings.wecom_public_url:
-        wecom.push(sender, "镁学助手", answer.replace(link[0], "").strip(), link[0])
-        return
-    return answer
+    link = assistant.H5_LINK.search(answer)
+    if not link:
+        return answer
+    description = assistant.H5_LINK.sub("", answer).strip() or "点击查看详情"
+    if not settings.wecom_public_url:
+        return description + "\n请登录网页办理。"
+    with transaction() as db:
+        user = repo.find_user_by_wecom(db, sender)
+    if not user:
+        return description + "\n请先绑定账号。"
+    params = parse_qs(urlsplit(link[0]).query)
+    _send_h5(
+        sender,
+        user,
+        params.get("view", ["inbox"])[0],
+        "镁学助手",
+        description,
+        params.get("attach", [""])[0],
+        params.get("id", [None])[0],
+    )
 
 
 def handle_text(sender, text):

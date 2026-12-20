@@ -132,9 +132,9 @@ def test_callback_material(
         if "textcard" in message
     ]
     queries = [parse_qs(url.query) for url in urls]
-    assert {query["view"][0] for query in queries} == {"leave", "feedback"}
+    assert {url.fragment for url in urls} == {"student/leave", "student/feedback"}
     for url, query in zip(urls, queries):
-        assert url.path == "/wechat_app/h5/" and query["ticket"]
+        assert url.path == "/portal/" and query["wecom_ticket"]
         assert query["attach"] == [media.download_url(item["file_id"])]
         assert client.get(query["attach"][0]).content == blob
 

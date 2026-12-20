@@ -1,0 +1,174 @@
+/* 学院年鉴 · 两端共用的档案目录和对象详情 */
+.hub, .hub-drawer, .hub-tools, .hub-select {
+  min-width: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.hub {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: start;
+  gap: 32px 40px;
+}
+.hub > *, .hub-head > *, .hub-line > *, .hub-tools > * { min-width: 0; max-width: 100% }
+.hub-guardian { display: block; padding-block: 42px }
+.hub-guardian .hub-select { margin: 24px 0 }
+.hub .hub-block, .hub .hub-track, .hub .hub-queue { padding: 0; border-top: 1px solid var(--ink) }
+.hub .hub-track, .hub .hub-queue { align-self: stretch; background: #fcfbf6; padding: 14px 24px 20px }
+.hub .hub-track { padding-top: 26px }
+.hub h3, .hub-drawer h3 { margin: 0; font: 650 21px/1.45 var(--serif) }
+.hub .hub-track h3 { font-size: 30px }
+.hub .hub-track ol {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  list-style: none;
+  padding: 0;
+  margin: 26px 0;
+  gap: 20px 4px;
+  counter-reset: stage;
+}
+.hub-track li {
+  counter-increment: stage;
+  border-top: 3px solid var(--line);
+  color: var(--muted);
+  font-size: 15px;
+  padding-top: 8px;
+}
+.hub-track li::before { content: counter(stage,decimal-leading-zero); display: block; font: 600 18px/1.5 var(--serif) }
+.hub-track .hub-past { border-color: var(--ink); color: var(--ink) }
+.hub-track [aria-current] { border-color: var(--brick); color: var(--brick); font-weight: 700 }
+.hub-head, .hub-tools, .hub-select {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.hub-head { justify-content: space-between; min-height: 64px; padding-block: 8px }
+.hub-head > span, .hub p, .hub summary { color: var(--muted); font-size: 15px }
+.hub-tools { grid-column: 1 / -1 }
+.hub-tools[hidden], .hub-drawer form[hidden] { display: none }
+.hub-tools a, .hub-drawer a, .hub-guardian > a { text-decoration: underline; text-underline-offset: 5px }
+.hub :is(a,button,summary), .hub-tools button, .hub-drawer :is(button,a,label), .hub-select select { min-height: 44px }
+.hub-action, .hub-primary, .hub-line {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  min-width: 44px;
+  cursor: pointer;
+}
+.hub-action, .hub-primary { padding: 8px 14px; border: 1px solid var(--line) }
+.hub-action[aria-pressed=true], button.hub-primary { color: #fff; background: var(--ink); border-color: var(--ink) }
+button.hub-primary:enabled:hover, .hub-action[aria-pressed=true]:hover { background: var(--brick); color: #fff }
+.hub-head .hub-action { border: 0; color: var(--brick); padding-inline: 4px }
+.hub button.hub-line {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  justify-items: start;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 4px;
+  border-top: 1px solid var(--line);
+}
+.hub-line strong { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.hub-line span { color: var(--muted); text-align: right; font-size: 14px; max-width: 12em; font-weight: 400 }
+.hub button.hub-line:hover, .hub-action:hover { background: #e7ecdf; color: var(--ink) }
+.hub summary { padding-block: 10px; cursor: pointer }
+.hub-select { font-weight: 600 }
+.hub-select select { min-width: 0; max-width: 100%; padding: 8px; color: var(--ink); background: #fcfbf6; border: 1px solid var(--muted) }
+dialog.hub-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  padding: 0 30px 44px;
+  width: min(540px,100%);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fcfbf6;
+  border: 0;
+  border-radius: 0;
+}
+.hub-drawer > .hub-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fcfbf6;
+  border-bottom: 1px solid var(--ink);
+  margin-bottom: 20px;
+}
+.hub-drawer h2 { font-size: 25px; margin: 0 }
+.hub-drawer .hub-fields {
+  display: grid;
+  grid-template-columns: minmax(5em,28%) minmax(0,1fr);
+  gap: 0 12px;
+  margin: 0 0 20px;
+}
+.hub-fields > :is(dt,dd) { margin: 0; padding-block: 10px; border-bottom: 1px solid var(--line); white-space: pre-line }
+.hub-fields dt { color: var(--muted); font-size: 15px }
+.hub-fields dd .hub-fields { display: block; margin: 0 }
+.hub-fields dd .hub-fields dt { padding-bottom: 0; border-bottom: 0 }
+.hub-drawer form, .hub-preview { margin-top: 18px; padding: 16px 0; border-top: 1px solid var(--ink) }
+.hub-drawer label { display: block; font-weight: 500; margin: 12px 0 }
+.hub-drawer label.hub-check { display: flex; align-items: center; gap: 10px; cursor: pointer; margin-block: 0 }
+.hub-drawer .hub-check input { width: 22px; height: 22px; accent-color: var(--ink); min-height: 0; margin: 0 }
+.hub-drawer label :is(input:not([type=checkbox]),textarea,select) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  background: #fff;
+  color: var(--ink);
+  padding: 8px;
+  margin-top: 4px;
+  border: 1px solid var(--muted);
+  font: inherit;
+}
+.hub-drawer textarea { height: 9em; resize: vertical }
+.hub-drawer form button, .hub-preview button { margin: 12px 12px 0 0 }
+.hub-error, .hub-receipt { color: var(--brick); margin-block: 12px }
+:is(.hub,.hub-drawer,.hub-tools,.hub-select) :focus-visible { outline: 3px solid var(--brick); outline-offset: 2px; scroll-margin-block: 84px }
+@media (max-width: 820px) {
+  .hub { grid-template-columns: minmax(0,1fr); gap: 24px }
+  .hub .hub-track, .hub .hub-queue { padding: 14px 16px }
+  .hub-tools { gap: 8px }
+  .hub-tools button { padding-inline: 10px }
+  .hub-line span { max-width: 9em }
+  #student nav { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #student nav a { min-height: 46px; text-align: center }
+  #student nav a:first-child:nth-last-child(5) { grid-column: 1/-1 }
+  dialog.hub-drawer { padding-inline: 20px; padding-bottom: max(36px,env(safe-area-inset-bottom)) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-drawer[open] { animation: hub-in 180ms ease-out }
+  @keyframes hub-in { from { transform: translateX(20px); opacity: .75 } }
+}
+
+.hub-query { margin-bottom: 16px }
+.hub-query form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(160px,100%),1fr)); align-items: end; gap: 12px }
+.hub-query label { margin: 0; font-size: 15px; min-width: 0 }
+.hub-query input { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: 4px; padding-inline: 8px }
+.hub > .hub-tools { gap: 10px 22px }
+.hub-queue .hub-line span { color: var(--brick) }
+@media (max-width: 820px) {
+  #student:has(.hub-track) .ledger-heading { margin: 18px 0 12px }
+  .hub .hub-track ol { margin: 16px 0; gap: 12px 6px }
+  .hub .hub-track h3 { font-size: 24px }
+  .hub .hub-track li { font-size: 14px }
+  .hub > .hub-tools { display: grid; grid-template-columns: 1fr 1fr }
+  .hub > .hub-tools a:only-child { grid-column: 1/-1 }
+}
+
+/* 阅读档案时保留雪鸮菜单，避免自动问候遮住待办行。 */
+body:has(#student .hub) .owl-greeting { display: none }
+.hub-select { font-size: 16px }
+.hub-drawer .hub-head .hub-action { min-width: 52px }
+.hub-drawer :is(input,textarea,select), .hub-query input { font-size: 16px }

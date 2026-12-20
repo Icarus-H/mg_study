@@ -6,4 +6,5 @@
 - 根目录 `.env` 可指定 `GATEWAY_PORT` 和各成员的 `JUNQIN_PORT`、`ZENAN_PORT`、`LVQING_PORT`（兼容 `LVQIN_PORT`）、`WENHAO_PORT`、`JUNJIE_PORT`、`QIMEI_PORT`，默认依次为 8001 至 8006。
 - `GET /health` 并发检查各服务的健康响应。`data.upstreams` 为成员名到可用状态的映射。
 - `/api/{member}/*` 透传方法、查询、会话头、请求体及上游响应，连接失败返回 502 和业务码 5000。业务服务负责身份校验和行级授权。允许本机 localhost 和 127.0.0.1 跨端口访问。
-- 打开 http://127.0.0.1:8000/ 进入工作台，微信模拟器位于 `/wechat_app/`，移动表单位于 `/wechat_app/h5/`。
+- 打开 http://127.0.0.1:8000/ 时，`GET /` 默认以 HTTP 307 跳转到官网 `/portal/`。员工直接访问 `/workbench/`。两个入口分别挂载 `frontend/junqin_web/portal/` 和 `frontend/junqin_web/workbench/`，目前仅提供占位页。
+- 过渡期保留旧站 `/junqin_web/` 和共享资源 `/junqin_web/assets/`，微信模拟器和移动表单仍可通过 `/wechat_app/` 和 `/wechat_app/h5/` 访问。

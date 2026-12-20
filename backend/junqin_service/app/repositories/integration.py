@@ -253,31 +253,61 @@ def find_user_by_wecom(db, wecom_id):
     return accounts.find_account(db, wecom_id=wecom_id) if wecom_id else None
 
 
+def _clear_wecom_sessions(db, user_ids):
+    # 只清除企微会话和对话，保留 Web、公众号的登录及预览。
+    db.execute(
+        """UPDATE sys_auth_session SET revoked=1 WHERE user_id IN %s
+           AND login_channel IN ('wecom','wecom_h5') AND revoked=0""",
+        (user_ids,),
+    )
+    db.execute(
+        """UPDATE integration_sync_log SET response_payload=NULL
+           WHERE direction='inbound' AND connector_code='wecom' AND biz_type IN ('wecom_conversation','event_draft') AND biz_id IN %s""",
+        (user_ids,),
+    )
+
+
+def unbind_wecom(db, sender):
+    if not sender:
+        return None
+    clear_guest_signup(db, sender)
+    db.execute(
+        "SELECT u.id FROM sys_user u WHERE BINARY u.wecom_userid = %s FOR UPDATE",
+        (sender,),
+    )
+    if not (row := db.fetchone()):
+        return None
+    uid = row["id"]
+    db.execute("UPDATE sys_user SET wecom_userid=NULL WHERE id=%s", (uid,))
+    _clear_wecom_sessions(db, (uid,))
+    return uid
+
+
 def bind_wecom(db, user_id, wecom_id):
-    # 切换时旧账号和目标账号都要清除企微会话，保留 Web、公众号的登录及预览。
+    """返回需在提交后清缓存的旧、新账号 ID，绑定失败返回空元组。"""
     db.execute(
         "SELECT id,status FROM sys_user WHERE id=%s OR BINARY wecom_userid=%s FOR UPDATE",
         (user_id, wecom_id),
     )
     rows = {row["id"]: row["status"] for row in db.fetchall()}
     if not wecom_id or rows.get(user_id) != "normal":
-        return False
-    db.execute(
-        """UPDATE sys_auth_session SET revoked=1 WHERE user_id IN %s
-           AND login_channel IN ('wecom','wecom_h5') AND revoked=0""",
-        (tuple(rows),),
-    )
-    db.execute(
-        """UPDATE integration_sync_log SET response_payload=NULL
-           WHERE direction='inbound' AND biz_type='wecom_conversation' AND biz_id IN %s""",
-        (tuple(rows),),
-    )
+        return ()
+    clear_guest_signup(db, wecom_id)
+    user_ids = tuple(rows)
+    _clear_wecom_sessions(db, user_ids)
     db.execute(
         "UPDATE sys_user SET wecom_userid=NULL WHERE BINARY wecom_userid=%s",
         (wecom_id,),
     )
     db.execute("UPDATE sys_user SET wecom_userid=%s WHERE id=%s", (wecom_id, user_id))
-    return True
+    return user_ids
+
+
+def clear_guest_signup(db, sender):
+    db.execute(
+        "DELETE FROM integration_sync_log WHERE idempotency_key=%s",
+        ("signup:" + digest(conversation_key(sender, None)),),
+    )
 
 
 def conversation_key(wecom_id, user_id):

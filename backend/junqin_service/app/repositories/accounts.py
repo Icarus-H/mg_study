@@ -110,6 +110,13 @@ def save_session(db, token, user, channel):
     )
 
 
+def revoke_session(db, token):
+    db.execute(
+        "UPDATE sys_auth_session SET revoked=1 WHERE session_token=%s AND revoked=0",
+        (digest(token),),
+    )
+
+
 def save_code(db, phone, code, scene="login"):
     db.execute(
         """INSERT INTO sys_auth_sms_code (phone,code,scene,expire_time)

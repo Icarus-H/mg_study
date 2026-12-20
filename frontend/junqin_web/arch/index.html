@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>镁学 · 系统架构与链路全景</title>
+  <link rel="icon" href="data:,">
+  <!-- impeccable-disable cream-palette -- 沿用官网指定的学院年鉴纸色 #F7F4EA。 -->
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>
+      <svg aria-hidden="true" viewBox="0 0 40 40">
+        <path d="M2 10q9 0 16 6v20Q11 31 2 30zm36 0q-9 0-16 6v20q7-5 16-6z" fill="currentColor"/>
+        <path d="M20 1q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7" fill="var(--brick)" stroke="var(--brick)"/>
+      </svg>镁学 · 系统架构与链路全景
+    </h1>
+    <nav aria-label="站点入口">
+      <a href="/portal/">官网</a><a href="/workbench/">工作台</a>
+      <a id="console" target="_blank" rel="noopener noreferrer">打开 Dify 控制台 ↗</a>
+    </nav>
+  </header>
+  <main>
+    <nav class="tabs" aria-label="全景视图">
+      <a href="#topology">宏观拓扑</a>
+      <a href="#dify">Dify 应用关系</a>
+      <a href="#chains">业务链路</a>
+    </nav>
+    <section id="map" aria-label="交互式关系图">
+      <div id="filters" hidden>
+        <div id="groups" role="group" aria-label="应用分组"></div>
+        <label>开发者 <select id="owner"></select></label>
+      </div>
+      <div class="guide">
+        <span id="hint"></span>
+        <button id="reset">重置高亮</button>
+      </div>
+      <div id="board">
+        <svg id="wires" aria-hidden="true"></svg>
+        <div id="lanes"></div>
+      </div>
+      <aside id="detail" tabindex="-1" aria-live="polite"></aside>
+    </section>
+    <section id="walk" aria-label="业务链路演示" hidden>
+      <div id="catalog" role="group" aria-label="选择业务链路"></div>
+      <div id="reader">
+        <h2 id="story"></h2>
+        <div class="controls">
+          <button id="prev">上一步</button>
+          <button id="next">下一步</button>
+          <button class="solid" id="play">自动播放</button>
+        </div>
+        <div id="current" aria-live="polite"></div>
+        <ol id="steps"></ol>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

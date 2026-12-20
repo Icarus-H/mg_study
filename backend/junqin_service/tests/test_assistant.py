@@ -117,3 +117,68 @@ def test_cancel_leaves_form_preview_intact(client, headers):
     )
     assert "复查" not in chat(client, teacher, "待审请假")["answer"]
     assert "复查" in chat(client, teacher, "请假")["answer"]
+
+
+def test_dify_collecting_uses_current_missing_field(client, headers, monkeypatch):
+    generic = "请再说明要办理的事项和具体要求。"
+    remote = {"answer": generic, "conversation_id": "example"}
+    monkeypatch.setattr(assistant, "invoke", lambda *args: remote)
+    student = headers("student")
+    pending = None
+    for query, expected in [
+        ("我要请假", "病假、事假还是紧急请假"),
+        ("病假", "开始时间"),
+        ("2027-08-10 09:00", "结束时间"),
+        ("2027-08-10 15:00", "事由"),
+    ]:
+        body = {"query": query, "pending_action": pending}
+        reply = client.post(
+            "/api/junqin/portal/chat", headers=student, json=body
+        ).json()["data"]
+        pending = reply["pending_action"]
+        assert reply["source"] == "dify" and reply["conversation_id"] == "example"
+        assert pending["stage"] == "collecting" and expected in pending["summary"]
+        assert (
+            reply["answer"].startswith(pending["summary"])
+            and generic not in reply["answer"]
+        )
+    assert "补齐" in chat(client, student, "确认")["answer"]
+    assert (
+        chat(client, student, "复查")["pending_action"]["stage"] == "awaiting_confirm"
+    )
+    assert "取消" in chat(client, student, "取消")["answer"]
+    assert "描述" in chat(client, student, "我要反馈")["answer"]
+    teacher = headers("team_leader")
+    assert "单号" in chat(client, teacher, "驳回请假")["answer"]
+    assert "驳回意见" in chat(client, teacher, "#6")["answer"]
+
+
+def test_dify_callback_card_and_confirm(client, headers, monkeypatch):
+    teacher = headers("team_leader")
+    student = headers("student")
+    leave = chat(client, student, "请病假 2027-08-10 09:00 到 2027-08-10 15:00 复查")
+    assert leave["pending_action"]["stage"] == "awaiting_confirm"
+    item_id = int(
+        chat(client, student, "确认提交")["answer"].split("#")[1].split("。")[0]
+    )
+
+    def invoke(*args):
+        body = {
+            "action": "leave_preview",
+            "query": "同意请假",
+            "params": {"id": item_id, "status": "approved"},
+        }
+        result = client.post(EXECUTE, headers=teacher, json=body).json()["data"]
+        return {**result, "conversation_id": "example"}
+
+    monkeypatch.setattr(assistant, "invoke", invoke)
+    reply = chat(client, teacher, f"同意请假 #{item_id}")
+    pending = reply["pending_action"]
+    assert pending["fields"]["编号"] == item_id and reply["source"] == "dify"
+    assert pending["stage"] == "awaiting_confirm"
+    confirm = {"query": "确认执行", "pending_action": pending}
+    assert (
+        "已确认"
+        in client.post(CHAT, headers=teacher, json=confirm).json()["data"]["answer"]
+    )
+    assert client.post(CHAT, headers=teacher, json=confirm).status_code == 409

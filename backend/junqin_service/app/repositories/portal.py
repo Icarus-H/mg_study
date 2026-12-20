@@ -1,10 +1,13 @@
 """官网身份与学籍共用请求事务。手机号和学号没有唯一索引，分别用角色行串行化检查与写入。"""
 
+import re
+
 from fastapi import HTTPException
 from pymysql.err import IntegrityError
 
 from app.repositories import accounts
 from app.repositories.business import insert
+from app.repositories.clean import clean
 
 STUDY_FIELDS = (
     "student_no",
@@ -14,6 +17,30 @@ STUDY_FIELDS = (
     "abroad_country",
     "class_teacher_id",
 )
+
+
+def question_stem(text):
+    return re.sub(r"\s+", "", text).rstrip("。．.！？!?，,、；;：:…")
+
+
+def list_faqs(db, category: str | None = None):
+    db.execute(
+        """SELECT id, category, question, answer, hit_count FROM faq_item
+        WHERE status = 1 AND question NOT LIKE '%常见问题变体%' ORDER BY id ASC"""
+    )
+    seen = set()
+    categories = {}
+    faqs = []
+    for row in db.fetchall():
+        stem = question_stem(row["question"])
+        if not stem or stem in seen:
+            continue
+        seen.add(stem)
+        item = clean(row)
+        categories[item["category"]] = None
+        if category is None or item["category"] == category:
+            faqs.append(item)
+    return {"faqs": faqs, "categories": list(categories), "total": len(faqs)}
 
 
 def lock_role(db, role):

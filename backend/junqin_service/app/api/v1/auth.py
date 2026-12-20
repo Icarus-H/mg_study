@@ -3,10 +3,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header
 
 from app.core.auth import allowed_actions, current_user, profile
-from app.core.config import settings
 from app.core.db import get_db
 from app.repositories.accounts import session_user
-from app.schemas.auth import Login, Phone, Switch, Verify, VerifyContext
+from app.schemas.auth import DemoLogin, Login, Phone, Switch, Verify, VerifyContext
 from app.services import auth
 
 router = APIRouter(tags=["登录与身份"])
@@ -14,7 +13,14 @@ router = APIRouter(tags=["登录与身份"])
 
 @router.get("/auth/options")
 def options():
-    return {"demo_enabled": settings.demo_enabled}
+    return auth.demo_options()
+
+
+@router.post("/auth/demo-login")
+def demo_login(
+    data: DemoLogin, db: Annotated[object, Depends(get_db, scope="function")]
+):
+    return auth.demo_login(db, data.role_code, data.portal_scope)
 
 
 @router.post("/auth/sms/send")
@@ -25,6 +31,14 @@ def sms(data: Phone, db: Annotated[object, Depends(get_db, scope="function")]):
 @router.post("/auth/login")
 def login(data: Login, db: Annotated[object, Depends(get_db, scope="function")]):
     return auth.login(db, data)
+
+
+@router.post("/auth/logout", dependencies=[Depends(current_user)])
+def logout(
+    db: Annotated[object, Depends(get_db, scope="function")],
+    x_session_token: str = Header(default=""),
+):
+    return auth.logout(db, x_session_token)
 
 
 @router.post("/demo/switch-role")

@@ -1,0 +1,162 @@
+:root {
+  --paper: #F7F4EA;
+  --ink: #123F36;
+  --brick: #A23D2C;
+  --muted: #496159;
+  --line: #B7C1B3;
+  --serif: "Noto Serif SC", "Songti SC", STSong, SimSun, Georgia, serif;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.6 "PingFang SC", "Microsoft YaHei", sans-serif;
+  scrollbar-color: var(--muted) var(--paper);
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--brick);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { width: min(92%, 1520px); margin: auto; padding: 0 0 48px; overflow-wrap: anywhere }
+h1,h2,h3,p,dl,dd,ol { margin: 0 }
+h1,h2,h3 { font-family: var(--serif); line-height: 1.35; text-wrap: balance }
+::selection { background: var(--ink); color: var(--paper) }
+:focus-visible { outline: 3px solid var(--brick); outline-offset: 3px }
+button,a,select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  min-height: 44px;
+  text-decoration: none;
+  text-underline-offset: 5px;
+}
+button:disabled { opacity: .55; cursor: default }
+button:enabled:hover,a:hover { color: var(--brick) }
+header,nav,.guide,.heading,#filters,#groups,.controls,h1,.lane h2 { display: flex; align-items: center }
+header,.guide,#filters { justify-content: space-between; gap: 12px }
+header { padding: 29px 0 22px; border-bottom: 3px double var(--ink) }
+h1 { font-size: clamp(26px,2.6vw,40px); gap: 13px }
+h1 svg { width: 1.2em; height: 1.2em }
+header nav { gap: 30px; font-size: 15px }
+#console { color: var(--brick) }
+header a:hover { text-decoration: underline }
+.tabs { gap: 36px; border-bottom: 1px solid var(--line) }
+.tabs a { font-size: 17px; min-height: 64px; border-bottom: 3px solid transparent; margin-bottom: -1px }
+.tabs [aria-current=page] { font-weight: bold; color: var(--brick); border-color: currentColor }
+.guide, #detail p, dt { color: var(--muted); font-size: 14px }
+.guide { padding: 13px 0 8px }
+#reset { flex: none }
+button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none }
+#reset svg { width: 16px }
+#board { position: relative; padding-bottom: 32px }
+#wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+#wires g { fill: none; stroke: #80978a; stroke-width: 1.35 }
+#wires .via { stroke-dasharray: 5 4 }
+#wires .hot { stroke: var(--brick); stroke-width: 2.25 }
+#arrow { fill: #80978a }
+#focusArrow { fill: var(--brick) }
+#lanes { display: grid; grid-auto-columns: minmax(0,1fr); grid-auto-flow: column; gap: clamp(36px,4.2vw,74px) }
+#lanes.rail { padding-right: 36px }
+.lane { display: flex; flex-direction: column }
+.lane h2 { font-size: 20px; gap: 10px; border-bottom: 1px solid var(--ink); padding-bottom: 12px }
+.lane h2 span, #walk b { color: var(--brick); font: italic 20px Georgia,serif }
+.stack { display: flex; flex-direction: column; justify-content: center; flex: 1; gap: 14px; padding-top: 22px }
+.node {
+  position: relative;
+  display: flex;
+  background: #fffdf6;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.select { flex: 1; padding: 12px 14px; text-align: left; justify-content: flex-start; gap: 12px; min-height: 68px; line-height: 1.4 }
+.select span { flex: 1; min-width: 0 }
+.select small { display: block; font-size: 13px; color: var(--muted); margin-top: 4px }
+.select code { font: 14px Consolas,monospace; color: var(--brick) }
+.node a { min-width: 32px; align-self: stretch; font-size: 18px }
+.node:has(a) .select { padding-right: 0; gap: 4px }
+.node:has(a) code { font-size: 16px }
+.node:has(a) svg { display: none }
+.portal small,.work small,.wechat small,.arch small,.gateway small:last-child,.db small:first-of-type,.pool small { font-family: Consolas,monospace }
+.gateway { background: var(--ink); border-color: var(--ink); color: var(--paper) }
+.gateway .select,.db .select,.pool .select { flex-direction: column; padding: 24px 8px; text-align: center }
+.gateway strong,.db strong,.pool strong { font: bold 21px Georgia,var(--serif) }
+.gateway svg,.db svg,.pool svg { width: 32px; height: 32px; stroke-width: 1.3 }
+.gateway code,.gateway small { color: var(--paper) }
+.gateway .select:hover { color: #fffdf6 }
+.gateway code { font-size: 18px }
+.node.dim { opacity: .52 }
+.node.linked { border-color: var(--brick) }
+.node:hover { border-color: var(--brick); opacity: 1 }
+.node.active { outline: 2px solid var(--brick); outline-offset: 1px; opacity: 1 }
+#detail { border-top: 1px solid var(--ink); padding: 20px 0; scroll-margin: 14px }
+#detail:empty { display: none }
+.heading { flex-wrap: wrap; gap: 16px }
+.heading h2 { margin-right: auto; font-size: 24px }
+.solid { border-radius: 4px; padding: 6px 16px; background: var(--ink); color: var(--paper) }
+.solid:hover,button.solid:enabled:hover { background: var(--brick); color: var(--paper) }
+dl { margin-top: 16px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px 36px }
+dt { margin-bottom: 4px }
+dd { font-size: 15px }
+code { font: 14px/1.6 Consolas,monospace; background: #e6ebdf; padding: 3px 7px; border-radius: 5px; overflow-wrap: anywhere }
+.gateway code { background: transparent }
+#filters { padding-top: 20px; flex-wrap: wrap }
+#groups { gap: 6px; flex-wrap: wrap }
+#groups button,select,.controls button { padding: 5px 16px; border: 1px solid var(--line); border-radius: 4px }
+#groups [aria-pressed=true], #catalog [aria-pressed=true], #steps [aria-current=step] { background: var(--ink); color: var(--paper) }
+#filters label { color: var(--muted); font-size: 15px }
+#clear { color: var(--brick); text-decoration: underline }
+#walk { display: grid; grid-template-columns: minmax(295px,28%) 1fr; gap: 7%; padding-top: 36px }
+#catalog button, #steps button { width: 100%; justify-content: start; text-align: left; gap: 18px; border-bottom: 1px solid var(--line); padding: 14px 16px }
+#walk [aria-pressed=true] b, #walk [aria-current=step] b { color: inherit }
+#reader { min-width: 0; scroll-margin: 16px }
+#story { font-size: 30px }
+.controls { gap: 10px; margin: 18px 0 }
+#current { padding: 22px 0 24px; border-block: 1px solid var(--ink) }
+#current p { color: var(--brick); font-weight: bold; font-size: 14px }
+#current h3 { margin: 6px 0 10px; font-size: 23px }
+#current code { display: inline-block; max-width: 100% }
+#current dl { grid-template-columns: 1fr 1fr }
+#steps { margin-top: 20px; list-style: none; padding: 0 }
+#steps span { font-size: 14px; min-width: 44px }
+@media (min-width:1041px) and (max-width:1270px) {
+  body { width: 96% }
+  #lanes { gap: 36px }
+  .select { font-size: 15px; padding-inline: 8px; gap: 6px }
+  .select small { font-size: 12px }
+  .lane h2 { font-size: 18px }
+}
+@media (max-width:1040px) {
+  body { width: min(90%,760px) }
+  header { flex-wrap: wrap; padding: 18px 0 10px; gap: 4px }
+  #lanes { grid-auto-flow: row; gap: 28px; padding-right: 36px }
+  .stack { gap: 10px; padding-top: 14px }
+  .gateway .select,.db .select,.pool .select { flex-direction: row; text-align: left; padding: 16px 12px }
+  .node a { min-width: 44px }
+  dl,#walk { grid-template-columns: 1fr; gap: 16px }
+  #catalog { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 12px }
+  #catalog button { gap: 8px; font-size: 15px; padding: 10px }
+  .guide { align-items: baseline }
+  .node { scroll-margin: 14px }
+  .stack #detail { padding: 12px 0 24px; border-top: 0 }
+  .heading { gap: 8px }
+  .heading h2 { width: 100% }
+}
+@media (max-width:600px) {
+  h1 { font-size: clamp(18px,5.7vw,26px); gap: 6px }
+  header nav,.tabs { width: 100%; justify-content: space-between; gap: 4px }
+  header nav,.tabs a { font-size: 14px }
+  .tabs a { min-height: 54px }
+  .guide { font-size: 13px; padding-bottom: 12px }
+  #groups { width: 100%; gap: 2px; justify-content: space-between }
+  #groups button { font-size: 14px; padding: 4px }
+  #catalog button { font-size: 14px; padding: 10px 6px }
+  .controls button { padding: 6px 12px }
+  #current dl { grid-template-columns: 1fr }
+  #steps button { gap: 10px; padding-inline: 8px }
+  #story { font-size: 24px }
+  #walk { padding-top: 18px }
+}

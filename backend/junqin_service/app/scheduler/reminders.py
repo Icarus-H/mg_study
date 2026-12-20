@@ -22,10 +22,11 @@ def scan(db):
             if escalated:
                 uid = repo.supervisor(db, row["student_id"]) or uid
             title = f"{'投诉已升级' if escalated else label} #{row['id']}"
-            repo.remind(db, table, row, uid, kind, title, escalated)
-            inform(
+            if not inform(
                 db, uid, table, row["id"], title, "已超过处理时限，请尽快跟进。", kind
-            )
+            ):
+                continue  # 未入队时保留原级别，下次扫描仍可催办。
+            repo.remind(db, table, row, uid, kind, title, escalated)
             counts[kind] += 1
     return counts
 

@@ -52,8 +52,11 @@ def event(sender, key):
 
 def card_params(item):
     url = urlsplit(item["textcard"]["url"])
-    assert url.netloc == "demo.invalid" and url.path == "/wechat_app/h5/"
-    return parse_qs(url.query)
+    assert url.netloc == "demo.invalid"
+    assert url.path == (
+        "/portal/" if url.fragment.startswith("student/") else "/workbench/"
+    )
+    return {"fragment": url.fragment, **parse_qs(url.query)}
 
 
 @pytest.mark.parametrize("role", ["prospect", *auth.ACCOUNTS])
@@ -111,11 +114,14 @@ def test_all_menu_events_by_role(client, monkeypatch, outbox, role):
     assert ("请假" in texts["progress"]) == (role != "employee")
     assert "工单" in texts["progress"]
     assert ("未完成" in texts["progress"]) == (role != "student")
-    expected = {"leave", "feedback"} if role == "student" else {"feedback"}
-    assert {card["view"][0] for card in cards["apply"]} == expected
-    assert cards["upload"][0]["view"] == ["upload"]
-    assert cards["h5"][0]["view"] == ["inbox"]
-    tickets = [card["ticket"][0] for group in cards.values() for card in group]
+    student = role == "student"
+    expected = {"student/leave", "student/feedback"} if student else {"manage/feedback"}
+    assert {card["fragment"] for card in cards["apply"]} == expected
+    assert cards["upload"][0]["fragment"] == (
+        "student/feedback" if student else "manage/feedback"
+    )
+    assert cards["h5"][0]["fragment"] == ("student/overview" if student else "today")
+    tickets = [card["wecom_ticket"][0] for group in cards.values() for card in group]
     assert len(set(tickets)) == len(tickets)
 
 
@@ -149,7 +155,7 @@ def test_h5_card_exchange_and_rebinding(client, outbox, monkeypatch):
     sender = uuid4().hex
     user = bind(sender)
     post(client, event(sender, "jq_menu_upload"))
-    ticket = card_params(outbox[-1])["ticket"][0]
+    ticket = card_params(outbox[-1])["wecom_ticket"][0]
     result = client.post(EXCHANGE, json={"ticket": ticket}).json()["data"]
     assert (
         result["identity"]["user_id"] == user["user_id"] and result["view"] == "upload"
@@ -182,7 +188,7 @@ def test_h5_gates(client, outbox, monkeypatch):
     ticket = bridge.create_h5_ticket(uid, sender, "inbox")
     monkeypatch.setattr(settings, "wecom_h5_bridge_enabled", False)
     post(client, event(sender, "jq_menu_h5"))
-    assert card_params(outbox[-1]) == {"view": ["inbox"]}
+    assert card_params(outbox[-1]) == {"fragment": "student/overview"}
     assert client.post(EXCHANGE, json={"ticket": ticket}).status_code == 403
     monkeypatch.setattr(settings, "wecom_h5_bridge_enabled", True)
     monkeypatch.setattr(settings, "wecom_public_url", "")
@@ -199,7 +205,7 @@ def test_rich_card_falls_back_to_same_link(client, outbox, monkeypatch):
     post(client, event(sender, "jq_menu_h5"))
     rich.assert_called_once()
     assert rich.call_args.args[1]["card_action"]["url"] == outbox[-1]["textcard"]["url"]
-    assert card_params(outbox[-1])["ticket"]
+    assert card_params(outbox[-1])["wecom_ticket"]
 
 
 def test_numeric_presets_main_extra_app_and_placeholder(

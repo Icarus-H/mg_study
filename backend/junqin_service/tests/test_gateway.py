@@ -41,8 +41,36 @@ def test_health_and_routes(monkeypatch):
     monkeypatch.setattr(httpx.AsyncClient, "get", probe)
     states = client.get("/health").json()["data"]["upstreams"]
     assert len(states) == 6 and states["junqin"] and sum(states.values()) == 1
-    assert client.get("/", follow_redirects=False).headers["location"] == "/junqin_web/"
-    for path in ("/junqin_web/", "/wechat_app/", "/wechat_app/h5/"):
+
+
+def test_web_entries():
+    home = client.get("/", follow_redirects=False)
+    assert home.status_code == 307
+    assert home.headers["location"] == "/portal/"
+
+    portal = client.get("/portal/")
+    assert portal.status_code == 200
+    assert 'data-entry="portal"' in portal.text
+    assert "workbench" not in portal.text.lower()
+
+    workbench = client.get("/workbench/")
+    assert workbench.status_code == 200
+    assert 'data-entry="workbench"' in workbench.text
+    assert 'href="/portal/"' in workbench.text
+
+    arch = client.get("/arch/")
+    assert arch.status_code == 200
+    assert "系统架构与链路全景" in arch.text
+
+    for path in (
+        "/arch/styles.css",
+        "/arch/data.js",
+        "/arch/app.js",
+        "/junqin_web/",
+        "/junqin_web/assets/app.js",
+        "/wechat_app/",
+        "/wechat_app/h5/",
+    ):
         assert client.get(path).status_code == 200
 
 
