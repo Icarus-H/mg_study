@@ -568,7 +568,7 @@ def recommend_for_country(db: Session, student: StudentInfo, interest_id: int | 
 # ============================================================
 # 新需求：生活支持学生社区（贴吧式帖子 + 回复）
 # ============================================================
-FORUM_VISIBILITY_LABELS = {"public": "开放", "private": "历史私密帖（仅本人可见）"}
+FORUM_VISIBILITY_LABELS = {"public": "开放", "private": "仅自己可见"}
 FORUM_TITLE_MAX = 100
 FORUM_CONTENT_MAX = 5000
 FORUM_REPLY_MAX = 1000
@@ -630,8 +630,8 @@ def community_action(db,student,data):
 
 def _forum_visibility(visibility: str | None) -> str:
     v = "public" if visibility is None else str(visibility).strip()
-    if v != "public":
-        raise ApiError("新帖只支持开放，删除请使用删除接口", code=4001, http_status=400)
+    if v not in ("public", "private"):
+        raise ApiError("请选择公开或仅自己可见", code=4001, http_status=400)
     return v
 
 
@@ -699,7 +699,7 @@ def forum_post_to_dict(
         "visibility_label": FORUM_VISIBILITY_LABELS.get(post.visibility, post.visibility),
         "nickname": "社区同学",
         "is_mine": is_mine,
-        "can_edit": is_mine and post.visibility == "public",
+        "can_edit": is_mine,
         "can_delete": is_mine,
         "reply_count": reply_count,
         "create_time": _forum_dt(post.create_time),
@@ -724,7 +724,8 @@ def forum_reply_to_dict(
         "nickname": "社区同学",
         "content": r.content,
         "is_mine": r.student_id == viewer_student_id,
-        "can_delete": r.student_id == viewer_student_id or post_owner_student_id == viewer_student_id,
+        "can_edit": r.student_id == viewer_student_id,
+        "can_delete": r.student_id == viewer_student_id,
         "create_time": _forum_dt(r.create_time),
     }
 
@@ -769,6 +770,7 @@ def list_forum_posts(
     ).all()
     return {
         "items": [forum_post_to_dict(db, p, student.id) for p in rows],
+        "public_ready": bool(settings.forum_moderation_ready),
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -781,7 +783,8 @@ def list_forum_countries(db: Session, student: StudentInfo) -> list[str]:
         countries.add(student.abroad_country)
     rows = db.scalars(
         select(StudentLifeForumPost.country)
-        .where(StudentLifeForumPost.status == 1, StudentLifeForumPost.visibility == "public",
+        .where(StudentLifeForumPost.status == 1,
+               or_(StudentLifeForumPost.visibility == "public", StudentLifeForumPost.student_id == student.id),
                StudentLifeForumPost.student_id.notin_(_blocked(db,student.id)))
         .distinct()
     ).all()
@@ -846,8 +849,6 @@ def update_forum_post(
     post = _forum_post_or_404(db, post_id)
     if post.student_id != student.id:
         raise ApiError("只能修改自己的帖子", code=4001, http_status=403)
-    if post.visibility != "public":
-        raise ApiError("历史私密帖仅本人可查看和删除", http_status=409)
     payload = _forum_validate(data, partial=True)
     _publishing(payload.get("visibility",post.visibility))
     audit_write_or_raise(
@@ -929,13 +930,33 @@ def create_forum_reply(
     return forum_reply_to_dict(row, student.id, post.student_id)
 
 
+def update_forum_reply(db: Session, student: StudentInfo, reply_id: int, content: str | None):
+    row = db.get(StudentLifeForumReply, reply_id)
+    if row is None or row.status != 1:
+        raise ApiError("回复不存在或已删除", http_status=404)
+    if row.student_id != student.id:
+        raise ApiError("只能修改自己的回复", http_status=403)
+    post = _forum_post_or_404(db, row.post_id)
+    if post.visibility != "public" or post.student_id in _blocked(db, student.id):
+        raise ApiError("帖子不可用", http_status=404)
+    text = (content or "").strip()
+    if not text or len(text) > FORUM_REPLY_MAX:
+        raise ApiError(f"回复应为 1 至 {FORUM_REPLY_MAX} 字", http_status=400)
+    _publishing("public")
+    audit_write_or_raise(student.user_id, "student_life_forum_reply", "StudentLifeForumReply",
+                         {"reply_id": row.id, "action": "edit", "content": text[:100]})
+    row.content = text
+    db.commit()
+    db.refresh(row)
+    return forum_reply_to_dict(row, student.id, post.student_id)
+
+
 def delete_forum_reply(db: Session, student: StudentInfo, reply_id: int) -> dict[str, Any]:
     row = db.get(StudentLifeForumReply, reply_id)
     if row is None or (row.status or 0) != 1:
         raise ApiError("回复不存在或已删除", code=4001, http_status=404)
-    post = db.get(StudentLifeForumPost, row.post_id)
-    if row.student_id != student.id and (post is None or post.student_id != student.id):
-        raise ApiError("只能删除自己的回复（或作为楼主删除本帖回复）", code=4001, http_status=403)
+    if row.student_id != student.id:
+        raise ApiError("只能删除自己的回复", code=4001, http_status=403)
     audit_write_or_raise(
         student.user_id,
         "student_life_forum_reply",
@@ -1095,6 +1116,15 @@ def contact_author(db, student, kind, key):
         raise ApiError("帖子不可用", http_status=404)
     _private_peer(db, student, peer_id)
     return peer_id
+
+
+def author_profile(db, student, kind, key):
+    """只从仍可见的公开内容进入，不公开账号、学生编号和 IP。"""
+    peer = contact_author(db, student, kind, key)
+    posts = db.scalar(select(func.count()).select_from(StudentLifeForumPost).filter_by(
+        student_id=peer, visibility="public", status=1))
+    return {"nickname": "社区同学", "post_count": posts,
+            "chat": forum_chat.status(db, student.id, peer)}
 
 
 def get_private_messages(db: Session, student: StudentInfo, peer_student_id: int, *,

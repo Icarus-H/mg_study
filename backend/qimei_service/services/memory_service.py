@@ -351,8 +351,11 @@ def _render_structured(structured: dict[str, list[str]]) -> str:
 def _usable_turn(message: StudentChatMessage) -> bool:
     # 这些回复可能重复整条记忆、联系人信息或敏感业务结果。
     if message.memory_excluded or message.intent_code in {
-            "memory_recall", "memory_disabled", "memory_save", "human_handover", "emergency", "smalltalk",
-            "business_support", "risk_alert", "unsubscribe", "choose_request"}:
+            "memory_recall", "memory_disabled", "memory_save", "human_handover", "emergency",
+            "smalltalk", "profile_info", "feedback_submit", "refund_prompt", "refund_open",
+            "business_support", "risk_alert", "unsubscribe", "choose_request",
+            "academic_query", "exam_apply", "custom_reminder", "progress_query", "fees_query",
+            "support_status", "record_privacy", "upselling", "life_interest", "admission_limits"}:
         return False
     text = message.content or ""
     return bool(text and not restricted_dialogue(text) and not _contains_pii(text)
@@ -866,7 +869,9 @@ def build_context(
             recent = get_recent_turns(
                 db,
                 session_id,
-                after_id=int(row.through_message_id or 0) if row is not None else 0,
+                # 摘要会截断问答或因隐私规则不可用。外部对话保留经过筛选的近期原轮次，
+                # 仍受会话清除边界、禁记标记、候选过滤及上下文预算限制。
+                after_id=int(row.through_message_id or 0) if row is not None and not external else 0,
                 before_id=current_message_id,
             )
             flow = db.scalar(

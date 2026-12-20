@@ -282,6 +282,12 @@ def forum_create_reply(
     return ok(life_service.create_forum_reply(db, student, user, post_id, body.content, ip_country))
 
 
+@router.put("/forum/replies/{reply_id}")
+def forum_update_reply(reply_id: int, body: ForumReplyRequest,
+                       user: AuthUser = Depends(require_student_user), db: Session = Depends(get_db)):
+    return ok(life_service.update_forum_reply(db, require_own_student(db, user), reply_id, body.content))
+
+
 @router.delete("/forum/replies/{reply_id}")
 def forum_delete_reply(
     reply_id: int,
@@ -355,6 +361,11 @@ def block_student(student_id: int, student=Depends(_chat_student), db=Depends(ge
 @router.delete("/forum/private/blocks/{student_id}")
 def unblock_student(student_id: int, student=Depends(_chat_student), db=Depends(get_db)):
     return ok(forum_chat.block(db, student.id, student_id, False))
+
+
+@router.get("/forum/private/contact/{kind}/{key}/profile")
+def author_profile(kind: Literal["post", "reply"], key: int, student=Depends(_chat_student), db=Depends(get_db)):
+    return ok(life_service.author_profile(db, student, kind, key))
 
 
 @router.get("/forum/private/contact/{kind}/{key}")

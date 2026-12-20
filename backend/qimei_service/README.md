@@ -131,7 +131,7 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8006
 | `QIMEI_WORKDAYS` | `1,2,3,4,5` | 生效星期（ISO：1=周一 … 7=周日） |
 | `QIMEI_SILENCE_RECALL_DAYS` | `7` | 满多少天未互动触发首轮召回 |
 | `QIMEI_TRANSLATION_ENABLED` | `false` | 仅允许翻译白名单标签 |
-| `QIMEI_PUBLIC_MODEL_ENABLED` / `QIMEI_WEATHER_ENABLED` | `false` | 分开启用公开问答与天气，模拟环境禁止外发 |
+| `QIMEI_PUBLIC_MODEL_ENABLED` / `QIMEI_WEATHER_ENABLED` | `false` | 分开启用公开问答与天气，模拟模式默认不请求外部服务。仅天气允许额外显式开启 `QIMEI_DEMO_WEATHER_ENABLED=true` 以查询预设坐标 |
 | `QIMEI_FORUM_MODERATION_READY` | `false` | 审核流程就绪后才可允许公开发帖与回复 |
 | `QIMEI_TRANSLATION_TIMEOUT` | `6` | 单次在线翻译超时（秒） |
 
@@ -176,7 +176,7 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8006
 - **兴趣列表**：`GET /life/interests`（学生本人 / 工作人员筛选）。
 - **政策/视频维护**：`GET /life/policies`、`GET /life/videos`；后台 `GET/POST/PUT/DELETE /admin/policies`、`/admin/videos`。
 - **教师维护知识**：`POST /life/knowledge`、`PUT /life/knowledge/{id}`、`DELETE /life/knowledge/{id}`；顾问只读。
-- **同学社区** `GET/POST /life/forum/posts` 新帖仅开放，删除返回 deleted。拒绝新建私密帖和修改可见性。历史私密帖仅本人可看、可删除，不自动公开。发帖仍须通过审核。公开内容使用昵称，隐藏账号和 IP 属地。`POST /life/community-actions` 提交举报、屏蔽或纠错。
+- **留学圈** 学生页签支持公开或仅自己可见。旧私密帖不自动公开。GET/POST `/life/forum/posts` 查看和发布，PUT/DELETE `/life/forum/replies/{id}` 仅限回复本人。资料入口按公开内容编号核验权限，隐藏账号和 IP。详见 [学生助手工具与留学圈](./M4-02-06_学生助手工具与留学圈_使用说明.md)。
 - **私聊设置** 以下路径均以 `/api/qimei/life/forum/private` 开头。GET 和 PATCH `/settings` 读取及局部更新 enabled（默认 true）、anti_harassment（默认 false）、show_online（默认 true）。关闭私聊时双方不能发送，保留历史。防骚扰开启后，陌生人只能发一条，等对方回复才能继续。已读或解除拉黑不重置该限制。
 - **私聊联系** GET 和 POST `/contact/{post或reply}/{编号}` 用于从开放帖子或回复查询联系权限、发送首条消息。消息体为 content。GET 和 POST `/{学生编号}/messages` 查询和发送，查询支持 limit 和 before_id。GET `/conversations` 返回未读数等信息。POST `/{学生编号}/read` 提交本人收到的 message_id，已读进度只前进。
 - **在线与拉黑** POST `/presence` 传 online 布尔值，建议前台每 30 秒一次，90 秒无心跳视为离线。对方曾发消息给本人且允许展示时才显示在线状态。GET `/blocks` 查询自己的黑名单，PUT 和 DELETE `/blocks/{学生编号}` 拉黑或解除，任一方拉黑后双方不能私聊。复用社区屏蔽，解除只作用于本人的记录。仅提供后端接口。
@@ -203,7 +203,7 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8006
 - 人工转接统一记录在 `student_human_handover`（来源 psych_crisis / business_risk / exam_apply / life_interest；目标优先负责老师，无老师兜底顾问）。
 
 ### 5.7 学生智能助手对话（学生端）
-- `POST /chat/messages`：统一意图识别（情绪关怀/学业考务/申请进度/海外生活/增值服务/老带新/请假/反馈/考试申请/自定义提醒/知识库检索）+ 情绪知识库分析 + 多轮槽位（`student_chat_flow`：国家/考试名/提醒时间/申请确认）+ 心理/业务高危检测 + 人工转接 + 模块数据回答 + 危机话术与资源 + 通知老师；识别到学生孤独/想交朋友时，额外推荐所在国家（IP 属地优先，回退 `abroad_country`）的公开帖子（`data.forum_recommendations`，排除本人）；
+- `POST /chat/messages`：统一意图识别（情绪关怀/学业考务/申请进度/海外生活/增值服务/老带新/请假/反馈/考试申请/自定义提醒/知识库检索）+ 情绪知识库分析 + 多轮槽位（`student_chat_flow`：国家/考试名/提醒时间/申请确认）+ 心理/业务高危检测 + 人工转接 + 模块数据回答 + 危机话术与资源 + 通知老师；学生主动查询留学圈时，返回公开的同学帖子卡片，排除本人及已屏蔽的同学。
 - 基础工具调用：现在时间（按学生所在国家时区）、Open-Meteo 天气、安全表达式计算、常用单位换算；`定闹钟/叫我起床` 走自定义提醒；
 - 仅当学生问题本身在询问国家/院校/政策/生活知识（`knowledge_query` 意图）时检索 `overseas_school_knowledge`、留学政策与生活知识并返回（`data.knowledge_push`）；时间/天气/计算/换算、考务、进度、情绪等回答不再额外追加无关知识推送；
 - `GET /chat/sessions`、`GET /chat/sessions/{id}/messages`：会话与历史；

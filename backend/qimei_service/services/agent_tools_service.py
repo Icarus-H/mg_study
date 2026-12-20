@@ -123,18 +123,18 @@ _FULLWIDTH = str.maketrans({
 # ============================================================
 def detect_tool(content: str) -> str | None:
     text = content or ""
-    if bare_expression(text) or continuation(text):
+    if continuation(text) or _calc_expr(text):
         return "calc"
+    if any(k in text for k in ("天气", "气温", "下雨", "降雨", "冷不冷", "热不热", "带伞", "穿什么",
+                               "刮风", "下雪", "降温", "会下雨", "降水", "晴天", "几度", "多云", "雨伞")):
+        return "weather"
     if re.search(r"(现在|当前|今天|此刻|目前).{0,8}(几点|几时|时间|日期|几号|星期|周几|多少号)", text) or re.search(r"(几点|几号|星期几|周几)", text):
         return "time"
-    if any(k in text for k in ("天气", "气温", "温度", "下雨", "降雨", "冷不冷", "热不热", "带伞", "穿什么", "天气预报", "刮风")):
+    if "温度" in text and not any(k in text for k in ("换算", "摄氏度", "华氏度")):
         return "weather"
     if any(k in text for k in ("换算", "等于多少", "多少公里", "多少英里", "多少斤", "多少磅", "多少千克", "多少公斤", "多少厘米", "多少米", "摄氏度", "华氏度")):
         if re.search(r"\d", text):
             return "convert"
-    if any(k in text for k in ("算一下", "计算", "帮我算", "等于几", "得多少", "等于多少", "结果是多少", "求一下", "是多少")):
-        if _calc_expr(text) is not None:
-            return "calc"
     return None
 
 
@@ -203,21 +203,51 @@ def _safe_eval(expr: str) -> float:
     return result
 
 
+_CN_DIGITS = {c: str(i) for i, c in enumerate("零一二三四五六七八九")}
+_CN_DIGITS.update({"两": "2", "〇": "0"})
+
+
+def _spoken_number(match: re.Match) -> str:
+    """只解析常用的万以内整数，保留有歧义的简写以拒绝求值。"""
+    raw = match.group()
+    if all(c in _CN_DIGITS for c in raw):
+        return "".join(_CN_DIGITS[c] for c in raw)
+    if not re.fullmatch(r"(?:[一二两三四五六七八九]千)?(?:零?[一二两三四五六七八九]百)?"
+                        r"(?:零?[一二三四五六七八九]?十)?(?:零?[一二三四五六七八九])?", raw):
+        return raw
+    if re.search(r"[百千][一二三四五六七八九]$|千[一二三四五六七八九]十", raw):
+        return raw
+    total = 0
+    digit = ""
+    for c in raw:
+        if c in _CN_DIGITS:
+            digit = _CN_DIGITS[c]
+        else:
+            total += int(digit or "1") * {"十": 10, "百": 100, "千": 1000}[c]
+            digit = ""
+    return str(total + int(digit or 0))
+
+
 def _calc_expr(content: str) -> str | None:
-    text = (content or "").translate(_FULLWIDTH)
+    # 必须能解释整个请求，不能从学号、日期或多个问题中截一段算式。
+    text = (content or "").translate(_FULLWIDTH).strip()
+    if not text or len(text) > 200:
+        return None
+    text = re.sub(r"^(?:请问|请)?(?:帮我|给我)?(?:计算一下|计算|算一下|算一算|算算|算|求一下|求值)?[：:，,\s]*", "", text)
+    text = text.rstrip("？?。！! \t")
+    text = re.sub(r"(?:结果是多少|等于多少|是多少|得多少|等于几|是几|多少|等于|[=＝])$", "", text).strip()
+    text = re.sub(r"[零〇一二两三四五六七八九十百千]+", _spoken_number, text)
+    if re.fullmatch(r"\d{4}\s*[-/]\s*\d{1,2}\s*[-/]\s*\d{1,2}", text):
+        return None
+    for op, symbol in (("乘以?", "*"), ("除以", "/"), ("加上?", "+"), ("减去?", "-")):
+        text = re.sub(op, symbol, text)
+    text = re.sub(r"(?<=[\d)])\s*[xXｘ＊]\s*(?=[\d(])", "*", text)
     text = re.sub(r"(\d+(?:\.\d+)?)\s*的\s*(\d+(?:\.\d+)?)\s*%", r"(\1*\2/100)", text)
-    text = text.replace("乘以", "*").replace("除以", "/").replace("加上", "+").replace("减去", "-")
-    text = re.sub(r"(\d)\s*[xX]\s*(\d)", r"\1*\2", text)
     text = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"(\1/100)", text)
-    candidates = re.findall(r"[0-9.+\-*/()\s]+", text)
-    best: str | None = None
-    for cand in candidates:
-        expr = cand.strip()
-        if len(expr) < 3 or not re.search(r"[0-9]", expr) or not re.search(r"[+\-*/()]", expr):
-            continue
-        if best is None or len(expr) > len(best):
-            best = expr
-    return best
+    if (not re.fullmatch(r"[0-9.+*/() \t-]{3,160}", text)
+            or not re.search(r"[\d)]\s*[-+*/]", text)):
+        return None
+    return text
 
 
 def _fmt_number(value: float, digits: int = 4) -> str:
@@ -322,11 +352,11 @@ def _handle_weather(db: Session, student: StudentInfo, content: str) -> dict[str
     unavailable={"available":False,"city":display}
     if not display:
         return {"reply":"请提供一个明确城市，以便查询当地天气。","data":unavailable}
-    if settings.mock_base_services or not settings.weather_enabled:
+    if not settings.weather_enabled or (settings.mock_base_services and not settings.demo_weather_enabled):
         return {"reply":f"当前无法获取{display}的实时天气，请查阅当地气象服务。","data":unavailable}
     coords=CITY_COORDS[display]
     lat, lon = coords
-    note = f"（参考资料：Open-Meteo 天气，地点：{display}）"
+    note = "Open-Meteo（https://open-meteo.com/）"
     url = (
         "https://api.open-meteo.com/v1/forecast?latitude="
         f"{lat}&longitude={lon}"

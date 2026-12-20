@@ -89,6 +89,7 @@ class Settings:
     # --- 多语言助手：翻译（Google 公开接口 → MyMemory 公开接口，无需 Key） ---
     translation_enabled = _env_bool("QIMEI_TRANSLATION_ENABLED", False)
     weather_enabled = _env_bool("QIMEI_WEATHER_ENABLED", False)
+    demo_weather_enabled = _env_bool("QIMEI_DEMO_WEATHER_ENABLED", False)
     public_model_enabled = _env_bool("QIMEI_PUBLIC_MODEL_ENABLED", False)
     translation_timeout = float(_env("QIMEI_TRANSLATION_TIMEOUT", "6"))
     # --- DeepSeek-V4.1-Flash 兜底模型（OpenAI 兼容 chat/completions） ---

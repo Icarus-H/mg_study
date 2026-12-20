@@ -49,23 +49,23 @@ class Choices(unittest.TestCase):
                 self.post("public")
             with self.assertRaises(ApiError):
                 self.post(None)
-            with self.assertRaises(ApiError):
-                self.post("private")
+            self.assertEqual(self.post("private")["visibility"], "private")
         with patch.object(life.settings,"forum_moderation_ready",True):
             key=self.post("public")["id"]
             life.create_forum_reply(self.db,self.peer,self.other,key,"回复","中国")
         view=life.get_forum_post(self.db,self.peer,key)
         for item in (view,view["replies"][0]):
             self.assertTrue({"student_id","author_username","ip_country","author_name"}.isdisjoint(item))
+        life.update_forum_post(self.db,self.person,self.student,key,{"visibility":"private"})
         with self.assertRaises(ApiError):
-            life.update_forum_post(self.db,self.person,self.student,key,{"visibility":"private"})
+            life.get_forum_post(self.db,self.peer,key)
         old = m.StudentLifeForumPost(student_id=1, title="旧帖", category="other", country="德国",
                                      content="仅本人可见", author_username="社区同学", visibility="private")
         self.db.add(old)
         self.db.commit()
-        self.assertFalse(life.get_forum_post(self.db, self.person, old.id)["can_edit"])
-        with self.assertRaises(ApiError):
-            life.update_forum_post(self.db, self.person, self.student, old.id, {"visibility":"public"})
+        self.assertTrue(life.get_forum_post(self.db, self.person, old.id)["can_edit"])
+        changed = life.update_forum_post(self.db,self.person,self.student,old.id,{"title":"编辑旧帖"})
+        self.assertEqual(changed["visibility"], "private")
         with self.assertRaises(ApiError):
             life.get_forum_post(self.db, self.peer, old.id)
         self.assertEqual(life.delete_forum_post(self.db,self.person,old.id)["status"], "deleted")

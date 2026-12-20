@@ -1272,7 +1272,7 @@ window.tabsForUser = function tabsForUser() {
   if (isStudent()) {
     return [
       ['chat', '学生智能助手'], ['psych', '心理关怀'], ['academic', '学业考务'],
-      ['progress', '进度追踪'], ...ext, ['life', '生活支持'], ['upsell', '增值转化'],
+      ['progress', '进度追踪'], ...ext, ['life', '生活支持'], ['forum', '留学圈'], ['upsell', '增值转化'],
     ];
   }
   if (isTeacher()) {

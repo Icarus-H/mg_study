@@ -137,6 +137,36 @@ class Completion(unittest.TestCase):
         self.assertTrue(rec(ielts=6.5,intake="2027秋"))
 
 
+    def test_request_number_limits(self):
+        from services.chat_service import _request_number
+        for command, expected in (("继续第一项", 1), ("选择第二项", 2), ("第两项", 2),
+                                  ("第十项", 10), ("十一", 11), ("继续第二十项", 20),
+                                  ("继续第九十九项", 99), ("第99项", 99)):
+            with self.subTest(command=command):
+                self.assertEqual(_request_number(command), expected)
+        for command in ("第零项", "第一百项", "第100项", "第一二项", "第2十项", "明天八点", "不要继续第一项"):
+            with self.subTest(command=command):
+                self.assertIsNone(_request_number(command))
+
+    def test_queue_chinese_ordinals(self):
+        from services import chat_service as chat
+        with patch.multiple(chat.settings, mock_base_services=True, deepseek_enabled=False):
+            def send(text, session=None):
+                return chat.handle_chat(self.db, self.student, content=text, session_id=session, language="zh")
+
+            sid = send("帮我报名雅思，同时明天8点提醒我交材料")["session_id"]
+            for invalid in ("继续第零项", "继续第三项", "继续第十一项", "继续第一百项"):
+                self.assertEqual(len(send(invalid, sid)["data"]["pending_requests"]), 2)
+            preview = send("继续第二项", sid)
+            self.assertEqual(preview["intent"], "custom_reminder")
+            self.assertEqual(preview["data"]["remaining_requests"], 1)
+            self.assertFalse(academic.list_custom_reminders(self.db, self.student))
+            send("确认设置", sid)
+            self.assertEqual(send("继续第一项", sid)["intent"], "exam_apply")
+            self.assertEqual(chat._active_flow(self.db, 1, sid).flow_type, "exam_apply")
+            self.assertEqual(len(academic.list_custom_reminders(self.db, self.student)), 1)
+            self.assertFalse(academic.list_exam_applications(self.db, self.student)["items"])
+
     def test_queue(self):
         from services import chat_service as chat
         with patch.multiple(chat.settings, mock_base_services=True, deepseek_enabled=False):

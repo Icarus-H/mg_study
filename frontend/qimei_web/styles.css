@@ -610,3 +610,17 @@ a { word-break: break-all; }
   .profile-stats { grid-template-columns: 1fr 1fr; }
   .chat-forum-rec { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
+
+
+#lifePanelForum .life-filter-row { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+#lifePanelForum .life-field-country { flex:1 1 160px; min-width:0; }
+#lifePanelForum .life-field-search { flex:3 1 240px; min-width:0; }
+#lifePanelForum .life-search-box { display:flex; gap:8px; }
+#lifePanelForum .life-search-box input { min-width:0; flex:1; }
+#lifePanelForum .life-forum-filter-row { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; margin-top:10px; }
+#lifePanelForum .forum-content, #lifePanelForum .item-title { overflow-wrap:anywhere; }
+#lifePanelForum .life-community-head { flex-wrap:wrap; gap:12px; }
+#lifePanelForum .life-community-head h2 { margin:0 0 4px; }
+#lifePanelForum .life-demo-notice { margin:12px 0; }
+#lifePanelForum .forum-card .item-head > div { min-width:0; }
+#lifePanelForum .forum-reply-content { overflow-wrap:anywhere; }

@@ -56,7 +56,26 @@ def no_memory(text):
 
 def local_only(text):
     """受控业务、危机与健康信息只留在本地。"""
-    return restricted_dialogue(text) or bool(re.search(r"过敏|诊断|病史|用药|allerg", text, re.I))
+    return restricted_dialogue(text) or bool(re.search(
+        r"过敏|诊断|病史|用药|生病|看病|就医|急诊|医疗|医院|求助.*(?:收到|送到|送达)|allerg", text, re.I))
+
+
+def third_party_record(text):
+    return bool(re.search(r"(?:其他同学|同学|室友|朋友|他人|别人|舍友).{0,6}"
+                          r"(?:申请进度|文书进度|签证进度|成绩|分数|账单|缴费记录|绩点)", text))
+
+
+def support_status(text):
+    return bool(re.search(r"(求助|转接|转人工|老师|人工请求).{0,15}(送到|送达|收到|接单|接手|有人处理)", text))
+
+
+def admission_promise(text):
+    return bool(re.search(r"(保证|确保|保底|一定|肯定|百分之百|100%).{0,5}(录取|拿到offer|通过签证)"
+                          r"|保录取|签证.{0,5}(?:肯定|保证|一定).{0,3}过", text, re.I))
+
+
+def project_request(text):
+    return bool(re.search(r"(?:硕士|博士|本科|升学|学历).{0,16}项目|项目.{0,10}(?:博士|硕士|升学)", text))
 
 
 def restricted_dialogue(text):
